@@ -1,4 +1,5 @@
 #include "assetpaths.h"
+#include "enginewallpapers.h"
 #include "icons.h"
 #include "../../shell/backend/ownart.h"
 
@@ -6,6 +7,7 @@
 
 #include <QColor>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QStandardPaths>
 #include <QVariantMap>
@@ -68,6 +70,9 @@ QUrl AssetPaths::branding(const QString &name) const
 
 QUrl AssetPaths::wallpaper(const QString &name, bool dark) const
 {
+    if (shelf::engine::isName(name))
+        if (const QUrl still = shelf::engine::find(name).still; !still.isEmpty())
+            return still;
     // Pack: shelf-assets converts HEIC to wallpapers/<name>/<name>[-N].png; dynamic sets: first = light, last = dark.
     QDir packDir(m_root + QStringLiteral("/wallpapers/") + name);
     const QStringList frames = packDir.entryList({QStringLiteral("*.png")}, QDir::Files, QDir::Name);
@@ -89,6 +94,21 @@ static QString titleFor(const QString &name)
     for (QString &w : words)
         w[0] = w[0].toUpper();
     return words.join(u' ');
+}
+
+QVariantMap AssetPaths::engineWallpapers() const
+{
+    const shelf::engine::Library lib = shelf::engine::library();
+    QVariantList list;
+    for (const shelf::engine::Wallpaper &w : lib.wallpapers) {
+        QFile why(shelf::engine::problemFile(w.name));
+        const bool failed = why.open(QIODevice::ReadOnly);
+        list << QVariantMap{{QStringLiteral("name"), w.name}, {QStringLiteral("title"), w.title}, {QStringLiteral("type"), w.type},
+                            {QStringLiteral("dynamic"), false}, {QStringLiteral("light"), w.still}, {QStringLiteral("dark"), w.still},
+                            {QStringLiteral("failed"), failed}, {QStringLiteral("problem"), failed ? QString::fromUtf8(why.readAll()) : QString()}};
+    }
+    return {{QStringLiteral("steam"), lib.steam}, {QStringLiteral("player"), !shelf::engine::player().isEmpty()},
+            {QStringLiteral("installed"), !lib.assets.isEmpty()}, {QStringLiteral("windowsOnly"), lib.windowsOnly}, {QStringLiteral("wallpapers"), list}};
 }
 
 QVariantList AssetPaths::wallpapers() const

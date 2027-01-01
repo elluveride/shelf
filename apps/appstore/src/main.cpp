@@ -1,4 +1,4 @@
-// shelf-appstore: Shelf's App Store (macOS 27 Golden Gate layout, IDEA.md 6.7). Flathub through libflatpak, Arch through PackageKit;
+// shelf-appstore: Shelf's App Store (macOS 27 Golden Gate layout, IDEA.md 6.7). Flathub through libflatpak, Arch through PackageKit, the AUR;
 // catalog, state machine and backends in src/, UI in qml/.
 #include <QCommandLineParser>
 #include <QDBusConnection>
@@ -11,6 +11,7 @@
 #include <QTimer>
 #include <QtQml/QQmlExtensionPlugin>
 
+#include "aurbackend.h"
 #include "fakebackend.h"
 #include "flatpakbackend.h"
 #include "imagecache.h"
@@ -64,8 +65,8 @@ int main(int argc, char *argv[])
     p.setApplicationDescription(u"Shelf App Store"_s);
     p.addHelpOption();
     QCommandLineOption page(u"page"_s,
-                            u"Open a page: discover, create, work, play, develop, categories, category:<Name>, updates, "
-                            "search:<text>, app:<flatpak id>"_s,
+                            u"Open a page: discover, create, work, play, develop, categories, category:<Name>, arch, aur, updates, "
+                            "search:<text>, app:<flatpak id>, app:arch:<package>, app:aur:<package>"_s,
                             u"page"_s);
     QCommandLineOption demo(u"demo"_s, u"In-memory demo backend: nothing is installed or removed (testing)"_s);
     QCommandLineOption offline(u"offline"_s, u"Don't refresh AppStream metadata from the network"_s);
@@ -107,8 +108,10 @@ int main(int argc, char *argv[])
         backend = new appstore::FlatpakBackend(&app);
     }
     auto *store = new appstore::Store(backend, &app);
-    if (!p.isSet(demo))   // the demo must not reach the real package manager
+    if (!p.isSet(demo)) {   // the demo must not reach the real package manager
         store->setPackageKit(new appstore::PackageKitBackend(&app));
+        store->setAur(new appstore::AurBackend(&app));
+    }
     store->loadFeatured(u":/appstore/featured.json"_s);
 
     QQmlApplicationEngine engine;

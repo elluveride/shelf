@@ -29,6 +29,7 @@ public:
     ~Decoration() override;
 
     bool init() override;
+    bool event(QEvent *e) override;
     void paint(QPainter *painter, const QRectF &repaintArea) override;
 
     bool isDark() const;

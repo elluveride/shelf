@@ -54,7 +54,7 @@ main() {
     say "Boot options in $f"
     was=$(oldest "$f")
     for u in quiet splash; do
-      if [ -n "$was" ] && sudo grep -qw "$u" "$was"; then continue; fi   # it was there before
+      if [ -n "$was" ] && sudo sed -E '/^[[:space:]]*(#|\/\/)/d' "$was" | grep -w "$u" >/dev/null; then continue; fi   # it was there before; a comment doesn't count
       run sudo sed -i -E "/^[[:space:]]*(#|\/\/)/! s/(^|[ \"'=])$u([ \"']|\$)/\1\2/; s/ +([\"']?)\$/\1/" "$f"
     done
     [ "$f" != /etc/default/grub ] || GRUB=1
@@ -77,7 +77,11 @@ main() {
     if command -v limine-mkinitcpio >/dev/null; then run sudo limine-mkinitcpio
     elif command -v mkinitcpio >/dev/null; then run sudo mkinitcpio -P; fi || {
       echo "!! The boot images couldn't be made (see above). Don't restart before this works. Shelf is still installed."; exit 1; }
-    if [ "${GRUB:-0}" = 1 ] && sudo test -f /boot/grub/grub.cfg; then run sudo grub-mkconfig -o /boot/grub/grub.cfg; fi
+    if [ "${GRUB:-0}" = 1 ]; then   # GRUB's menu isn't in /boot/grub everywhere: install.sh kept a copy of the one it made anew
+      f=$(sudo sh -c "cat $BACKUPS/*/manifest" 2>/dev/null | cut -f1 | grep '/grub\.cfg$' | sed -n 1p)
+      f=${f:-/boot/grub/grub.cfg}
+      if sudo test -f "$f"; then run sudo grub-mkconfig -o "$f"; fi
+    fi
     if [ "${SDBOOT:-0}" = 1 ] && command -v sdboot-manage >/dev/null; then run sudo sdboot-manage gen; fi
   fi
 
@@ -104,6 +108,9 @@ main() {
   else src=$(oldest /var/lib/sddm/state.conf); [ -z "$src" ] || run sudo cp -a "$src" /var/lib/sddm/state.conf; fi
   while IFS= read -r f; do run setfacl -x u:sddm "$f"; done < <(notes acl)
   sudo test -d /usr/local/share/fonts/shelf && run sudo rm -rf /usr/local/share/fonts/shelf
+
+  # what a Shelf session changed in GNOME's settings and for GTK apps
+  if command -v shelf-app-theme >/dev/null; then run shelf-app-theme leave; fi
 
   # 4. The packages. -R and not -Rs: that would take KWin, Plasma and SDDM along if they came with Shelf
   say "Shelf's packages"

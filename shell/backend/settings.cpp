@@ -220,11 +220,12 @@ bool ShellSettings::batteryPercentage() const { return m_s.value(QStringLiteral(
 void ShellSettings::setBatteryPercentage(bool on) { put(QStringLiteral("MenuBar/batteryPercentage"), on); }
 QString ShellSettings::menuBarAutohide() const
 {
-    return m_s.value(QStringLiteral("MenuBar/autohide")).toString() == u"always" ? QStringLiteral("always") : QStringLiteral("fullscreen");
+    const QString when = m_s.value(QStringLiteral("MenuBar/autohide")).toString();
+    return when == u"always" || when == u"desktop" || when == u"never" ? when : QStringLiteral("fullscreen");
 }
 void ShellSettings::setMenuBarAutohide(const QString &when)
 {
-    put(QStringLiteral("MenuBar/autohide"), when == u"always" ? when : QStringLiteral("fullscreen"));
+    put(QStringLiteral("MenuBar/autohide"), when == u"always" || when == u"desktop" || when == u"never" ? when : QStringLiteral("fullscreen"));
 }
 bool ShellSettings::menuBarBackground() const { return m_s.value(QStringLiteral("MenuBar/background"), false).toBool(); }
 void ShellSettings::setMenuBarBackground(bool on) { put(QStringLiteral("MenuBar/background"), on); }
@@ -391,6 +392,13 @@ void ShellSettings::setWallpaperVariant(const QString &v)
 {
     put(QStringLiteral("Desktop/wallpaperVariant"), v == u"light" || v == u"dark" ? v : QStringLiteral("auto"));
 }
+
+int ShellSettings::engineFps() const { return std::clamp(m_s.value(QStringLiteral("Desktop/engineFps"), 30).toInt(), 10, 240); }
+void ShellSettings::setEngineFps(int fps) { put(QStringLiteral("Desktop/engineFps"), std::clamp(fps, 10, 240)); }
+bool ShellSettings::engineSound() const { return m_s.value(QStringLiteral("Desktop/engineSound"), false).toBool(); }
+void ShellSettings::setEngineSound(bool on) { put(QStringLiteral("Desktop/engineSound"), on); }
+bool ShellSettings::engineReacts() const { return m_s.value(QStringLiteral("Desktop/engineReacts"), false).toBool(); }
+void ShellSettings::setEngineReacts(bool on) { put(QStringLiteral("Desktop/engineReacts"), on); }
 
 QString ShellSettings::clickWallpaperReveal() const
 {

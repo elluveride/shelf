@@ -284,8 +284,9 @@ package_shelf-activity-monitor() {
 }
 
 package_shelf-appstore() {
-  pkgdesc="Shelf App Store (Flathub through libflatpak, Arch's repositories through PackageKit)"
+  pkgdesc="Shelf App Store (Flathub through libflatpak, Arch's repositories through PackageKit, the AUR)"
   depends=(shelfkit qt6-declarative kwindowsystem kimageformats libjxl zlib gtk3 flatpak packagekit archlinux-appstream-data)   # gtk3: gtk-launch; libjxl: Arch's icons
+  optdepends=('base-devel: packages from the AUR' 'git: packages from the AUR' 'bubblewrap: packages from the AUR, built in a sandbox')
   _install_component
   install -Dm644 "$_src/packaging/arch/shelf/49-shelf-packagekit.rules" "$pkgdir/usr/share/polkit-1/rules.d/49-shelf-packagekit.rules"
   _take /usr/bin/shelf-appstore /usr/share/applications/org.shelf.appstore.desktop

@@ -24,7 +24,8 @@ class ShellSettings : public QObject
     Q_PROPERTY(int dockMagnifiedSize READ dockMagnifiedSize WRITE setDockMagnifiedSize NOTIFY changed)
     // a chevron for the status items that don't fit; off = they are just hidden, as in Golden Gate
     Q_PROPERTY(bool menuBarChevron READ menuBarChevron WRITE setMenuBarChevron NOTIFY changed)
-    // Automatically hide and show the menu bar: "always" or "fullscreen" (the default: only over full-screen apps)
+    // Automatically hide and show the menu bar: "always", "desktop", "fullscreen" (the default: only over full-screen apps)
+    // or "never". With "desktop" and "never" full-screen windows begin under the bar.
     Q_PROPERTY(QString menuBarAutohide READ menuBarAutohide WRITE setMenuBarAutohide NOTIFY changed)
     Q_PROPERTY(bool menuBarBackground READ menuBarBackground WRITE setMenuBarBackground NOTIFY changed)
     // Settings > Menu Bar > "Recent documents, applications, and servers": items per Apple menu > Recent Items
@@ -66,6 +67,10 @@ class ShellSettings : public QObject
     // set to show: "auto" (follow the appearance), "light" or "dark"
     Q_PROPERTY(QString wallpaper READ wallpaper WRITE setWallpaper NOTIFY changed)
     Q_PROPERTY(QString wallpaperVariant READ wallpaperVariant WRITE setWallpaperVariant NOTIFY changed)
+    // How a Wallpaper Engine wallpaper plays (livewallpaper.h): frames per second, its own sound, moving to what plays
+    Q_PROPERTY(int engineFps READ engineFps WRITE setEngineFps NOTIFY changed)
+    Q_PROPERTY(bool engineSound READ engineSound WRITE setEngineSound NOTIFY changed)
+    Q_PROPERTY(bool engineReacts READ engineReacts WRITE setEngineReacts NOTIFY changed)
     // Desktop & Dock > Click wallpaper to reveal desktop: "always" | "stage" (Only in Stage Manager, the macOS
     // default; Shelf has no Stage Manager, so a click never reveals then)
     Q_PROPERTY(QString clickWallpaperReveal READ clickWallpaperReveal WRITE setClickWallpaperReveal NOTIFY changed)
@@ -234,6 +239,12 @@ public:
     void setWallpaper(const QString &name);
     QString wallpaperVariant() const;
     void setWallpaperVariant(const QString &v);
+    int engineFps() const;
+    void setEngineFps(int fps);
+    bool engineSound() const;
+    void setEngineSound(bool on);
+    bool engineReacts() const;
+    void setEngineReacts(bool on);
     QString clickWallpaperReveal() const;
     void setClickWallpaperReveal(const QString &v);
     QVariantMap hotCorners() const;

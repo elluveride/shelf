@@ -16,7 +16,7 @@ pattern='TypeError|ReferenceError|Unable to assign|is not a type|Cannot assign t
 expected='Host example\.invalid not found'
 status=0
 for mode in --dark --light; do
-  for page in discover create work play develop categories category:Graphics updates search:paint app:org.example.Paint app:org.gimp.GIMP app:org.example.Game app:org.not.in.Catalog; do
+  for page in discover create work play develop categories category:Graphics arch aur updates search:paint app:org.example.Paint app:org.gimp.GIMP app:org.example.Game app:org.not.in.Catalog app:aur:nothing; do
     log="$work/run.log"
     timeout 60 "$bin" --standalone --demo --offline $mode --page "$page" --quit-after 1500 >"$log" 2>&1
     rc=$?

@@ -1,5 +1,6 @@
-"""appstore-arch.py starts this: PackageKit's face for pictures and clicks: 195 updates, an operation that runs for four seconds. Nothing real behind it."""
-import asyncio, os, pathlib
+"""appstore-arch.py and appstore-aur.py start this: PackageKit's face for pictures and clicks: 195 updates, an operation that runs for four seconds. Nothing real behind it.
+With $PACFAKE the made-up system of tools/dev/aur/fakepacman.py changes instead of the list in $PKFAKE/installed."""
+import asyncio, os, pathlib, subprocess
 from dbus_next.aio import MessageBus
 from dbus_next.service import ServiceInterface, method, signal, dbus_property
 from dbus_next.constants import BusType, PropertyAccess
@@ -22,8 +23,14 @@ class T(ServiceInterface):
     def UpdatePackages(s,f:'t',i:'as'): (D/'log').open('a').write(f'update {i}\n'); asyncio.ensure_future(s.go(i,True))
     @method()
     def RemovePackages(s,f:'t',i:'as',a:'b',b:'b'): (D/'log').open('a').write(f'remove {i}\n'); asyncio.ensure_future(s.go(i,False))
+    @method()
+    def InstallFiles(s,f:'t',i:'as'): (D/'log').open('a').write(f'files {i}\n'); asyncio.ensure_future(s.go(i,'files'))
     async def go(s,i,add):
-        for p in range(0,101,5): s.p=p; s.emit_properties_changed({'Percentage':p}); await asyncio.sleep(.2)
+        for p in range(0,101,5): s.p=p; s.emit_properties_changed({'Percentage':p}); await asyncio.sleep(.2 if add != 'files' else .05)
+        if os.environ.get('PACFAKE'):
+            subprocess.run([pathlib.Path(__file__).parent.parent/'aur/fakepacman.py','--files' if add=='files' else '--repo' if add else '--drop',*i],check=True)
+            if add is True: (D/'done').touch()
+            return s.Finished(1,1)
         n=i[0].split(';')[0]; f=D/'installed'; l=[x for x in f.read_text().split('\n') if x and x.split()[0]!=n]
         f.write_text('\n'.join(l+([n+' 9-1'] if add else []))+'\n'); (D/'done').touch(); s.Finished(1,1)
     @method()

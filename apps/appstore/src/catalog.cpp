@@ -488,35 +488,22 @@ QList<Catalog::Source> Catalog::findArchSources(const QString &dir)
     return out;
 }
 
-QList<CatalogEntry> Catalog::choose(const QList<CatalogEntry> &all, const QSet<QString> &flatpaks, const QSet<QString> &packages)
+QStringList Catalog::sameAppKeys(const CatalogEntry &e)
 {
-    // the same app: the same id, or the same name with the same last part of the id (gimp, org.gimp.GIMP)
-    const auto keys = [](const CatalogEntry &e) {
-        const QString id = e.id.toLower();
-        return QStringList{id, id.section(u'.', -1) + u'|' + e.name.toLower()};
-    };
-    QHash<QString, qsizetype> flathub;
-    for (qsizetype i = 0; i < all.size(); ++i)
-        if (all[i].package.isEmpty())
-            for (const QString &k : keys(all[i]))
-                flathub.insert(k, i);
-    QSet<qsizetype> drop;
-    for (qsizetype i = 0; i < all.size(); ++i) {
-        if (all[i].package.isEmpty())
-            continue;
-        for (const QString &k : keys(all[i])) {
-            const auto it = flathub.constFind(k);
-            if (it == flathub.constEnd())
-                continue;
-            drop.insert(packages.contains(all[i].package) && !flatpaks.contains(all[*it].id) ? *it : i);
-            break;
-        }
-    }
-    QList<CatalogEntry> out;
-    for (qsizetype i = 0; i < all.size(); ++i)
-        if (!drop.contains(i))
-            out.append(all[i]);
-    return out;
+    // the same id, or the same name with the same last part of the id (gimp, org.gimp.GIMP)
+    const QString id = (e.id.startsWith(u"arch:") ? e.id.section(u'/', 1) : e.id).toLower();
+    return {id, id.section(u'.', -1) + u'|' + e.name.toLower()};
+}
+
+int Catalog::rank(const CatalogEntry &e, const QString &q)
+{
+    if (e.name.startsWith(q, Qt::CaseInsensitive))
+        return 0;
+    if (e.name.contains(q, Qt::CaseInsensitive))
+        return 1;
+    if (std::any_of(e.keywords.begin(), e.keywords.end(), [&q](const QString &k) { return k.compare(q, Qt::CaseInsensitive) == 0; }))
+        return 2;
+    return e.summary.contains(q, Qt::CaseInsensitive) || e.id.contains(q, Qt::CaseInsensitive) ? 3 : -1;
 }
 
 void Catalog::setEntries(QList<CatalogEntry> entries)
@@ -554,16 +541,7 @@ QList<const CatalogEntry *> Catalog::search(const QString &text, int limit) cons
         return {};
     QList<std::pair<int, const CatalogEntry *>> hits;
     for (const auto &e : m_entries) {
-        int rank = -1;
-        if (e.name.startsWith(q, Qt::CaseInsensitive))
-            rank = 0;
-        else if (e.name.contains(q, Qt::CaseInsensitive))
-            rank = 1;
-        else if (std::any_of(e.keywords.begin(), e.keywords.end(),
-                             [&q](const QString &k) { return k.compare(q, Qt::CaseInsensitive) == 0; }))
-            rank = 2;
-        else if (e.summary.contains(q, Qt::CaseInsensitive) || e.id.contains(q, Qt::CaseInsensitive))
-            rank = 3;
+        const int rank = Catalog::rank(e, q);
         if (rank >= 0)
             hits.append({rank, &e});
     }

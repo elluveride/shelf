@@ -51,7 +51,9 @@ void main(void)
 
     if (lensStrength > 0.0) {
         float depth = -f; // distance inside the shape
-        if (depth >= 0.0 && depth < lensBand) {
+        // two edges' bands may meet in the middle of a small surface but not overlap: that would be a seam
+        float band = min(lensBand, min(box.z, box.w));
+        if (depth >= 0.0 && depth < band) {
             // outward normal by central differences in vertex space (y down)
             vec2 g = vec2(sdfRoundedBox(vertex + vec2(0.5, 0.0), box.xy, box.zw, cornerRadius)
                               - sdfRoundedBox(vertex - vec2(0.5, 0.0), box.xy, box.zw, cornerRadius),
@@ -60,8 +62,8 @@ void main(void)
             float len = length(g);
             if (len > 1e-4) {
                 vec2 inward = -g / len;
-                float t = 1.0 - depth / lensBand;
-                float disp = lensStrength * t * t;
+                float t = 1.0 - depth / band;
+                float disp = lensStrength * (band / lensBand) * t * t;
                 // texture v is flipped relative to vertex y
                 sampleUv += vec2(inward.x, -inward.y) * disp / textureSize;
             }

@@ -17,6 +17,7 @@ static QString gtk4File()
 PortalSettings::PortalSettings(QObject *parent)
     : QDBusAbstractAdaptor(parent)
 {
+    qRegisterMetaType<PortalSettingsMap>("PortalSettingsMap");   // by the name in the slot; without it D-Bus refuses ReadAll
     qDBusRegisterMetaType<PortalSettingsMap>();
 }
 

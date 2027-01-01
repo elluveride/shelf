@@ -10,7 +10,13 @@ Column {
     property string paneId
     signal navigate(string target)
     spacing: 14
-    readonly property var all: AssetPaths.wallpapers()
+    // Wallpaper Engine's, read again when the window comes to the front: Steam may have brought new ones
+    property var engine: AssetPaths.engineWallpapers()
+    readonly property bool front: Window.active
+    onFrontChanged: if (front) engine = AssetPaths.engineWallpapers()
+    readonly property string playerCommand: "yay -S linux-wallpaperengine-git"
+    readonly property bool live: !!currentSet && currentSet.type !== undefined
+    readonly property var all: AssetPaths.wallpapers().concat(engine.wallpapers)
     readonly property var currentSet: {
         for (let i = 0; i < all.length; ++i)
             if (all[i].name === ShellSettings.wallpaper)
@@ -62,7 +68,7 @@ Column {
                         options: [{ value: "auto", text: qsTr("Automatic") }, { value: "light", text: qsTr("Light") },
                                   { value: "dark", text: qsTr("Dark") }]
                         value: pane.currentSet && pane.currentSet.dynamic ? ShellSettings.wallpaperVariant : "auto"
-                        text: pane.currentSet && !pane.currentSet.dynamic ? qsTr("Still")
+                        text: pane.live ? qsTr("Live") : pane.currentSet && !pane.currentSet.dynamic ? qsTr("Still")
                             : ({ auto: qsTr("Automatic"), light: qsTr("Light"), dark: qsTr("Dark") })[ShellSettings.wallpaperVariant] || qsTr("Automatic")
                         onActivated: (v) => ShellSettings.wallpaperVariant = v
                     }
@@ -81,14 +87,44 @@ Column {
             }
         }
     }
+    Group {
+        visible: pane.live
+        SettingRow {
+            label: qsTr("Frame rate")
+            detail: qsTr("A live wallpaper keeps the graphics card busy. Less is easier on it.")
+            PopupButton {
+                options: [{ value: 15, text: qsTr("15 per second") }, { value: 30, text: qsTr("30 per second") }, { value: 60, text: qsTr("60 per second") }]
+                value: ShellSettings.engineFps
+                text: qsTr("%1 per second").arg(ShellSettings.engineFps)
+                onActivated: (v) => ShellSettings.engineFps = v
+            }
+        }
+        SettingRow {
+            label: qsTr("Play the wallpaper's sound")
+            Switch { checked: ShellSettings.engineSound; onToggled: ShellSettings.engineSound = !ShellSettings.engineSound }
+        }
+        SettingRow {
+            label: qsTr("Move to music")
+            detail: qsTr("Wallpapers made for it react to what your computer plays.")
+            Switch { checked: ShellSettings.engineReacts; onToggled: ShellSettings.engineReacts = !ShellSettings.engineReacts }
+        }
+    }
+    Text {
+        width: parent.width
+        visible: pane.live && !!pane.currentSet.failed
+        text: qsTr("This wallpaper couldn't be played, so its picture is shown instead. %1").arg(pane.currentSet && pane.currentSet.problem || "")
+        textFormat: Text.PlainText
+        font: Tokens.subheadlineStyleFont; color: Tokens.labelSecondary; wrapMode: Text.Wrap; maximumLineCount: 4; elide: Text.ElideRight
+    }
     Rectangle { x: -Tokens.settingsContentMargin; width: parent.width + 2 * Tokens.settingsContentMargin; height: 1; color: Tokens.separator }
 
     Repeater {
-        model: [{ title: qsTr("Dynamic Wallpapers"), dynamic: true }, { title: qsTr("Pictures"), dynamic: false }]
+        model: [{ title: qsTr("Dynamic Wallpapers"), dynamic: true }, { title: qsTr("Pictures"), dynamic: false },
+                { title: qsTr("Wallpaper Engine"), dynamic: false, engine: true }]
         Column {
             id: section
             required property var modelData
-            readonly property var items: pane.all.filter(w => w.dynamic === modelData.dynamic)
+            readonly property var items: pane.all.filter(w => w.dynamic === modelData.dynamic && (w.type !== undefined) === !!modelData.engine)
             visible: items.length > 0
             width: pane.width
             spacing: 10
@@ -146,6 +182,35 @@ Column {
                 }
             }
         }
+    }
+    // Wallpaper Engine: what is still missing
+    Group {
+        visible: pane.engine.steam && (!pane.engine.player || !pane.engine.installed || pane.engine.wallpapers.length === 0)
+        SettingRow {
+            visible: !pane.engine.installed
+            label: qsTr("Wallpaper Engine")
+            detail: qsTr("Install it in Steam to use its wallpapers here.")
+            PushButton { text: qsTr("Open Steam"); onClicked: Qt.openUrlExternally("steam://nav/games/details/431960") }
+        }
+        SettingRow {
+            visible: !pane.engine.player
+            label: qsTr("Player for live wallpapers")
+            detail: qsTr("Run this in Terminal: %1").arg(pane.playerCommand)
+            PushButton { text: qsTr("Copy Command"); onClicked: { clip.selectAll(); clip.copy() } }
+        }
+        SettingRow {
+            visible: pane.engine.installed && pane.engine.wallpapers.length === 0
+            label: qsTr("No wallpapers yet")
+            detail: qsTr("Subscribe to some in the Workshop. They show up here once Steam has downloaded them.")
+            PushButton { text: qsTr("Open Workshop"); onClicked: Qt.openUrlExternally("steam://url/SteamWorkshopPage/431960") }
+        }
+    }
+    TextEdit { id: clip; visible: false; text: pane.playerCommand }
+    Text {
+        width: parent.width
+        visible: pane.engine.windowsOnly > 0
+        text: qsTr("%n of your Wallpaper Engine wallpapers are Windows programs and can't run here.", "", pane.engine.windowsOnly)
+        font: Tokens.subheadlineStyleFont; color: Tokens.labelSecondary; wrapMode: Text.WordWrap
     }
     Text {
         width: parent.width

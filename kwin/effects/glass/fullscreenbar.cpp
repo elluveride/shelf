@@ -1,4 +1,5 @@
 #include "fullscreenbar.h"
+#include "fullscreenroom.h"
 #include "glass.h"
 
 #include "shelf_tokens.h"
@@ -18,7 +19,9 @@ namespace KWin
 FullScreenBar::FullScreenBar(GlassDBus *dbus, QObject *parent)
     : QObject(parent)
     , m_dbus(dbus)
+    , m_room(new FullScreenRoom(this))
 {
+    connect(m_room, &FullScreenRoom::changed, this, &FullScreenBar::recheck);
     m_dwell.setSingleShot(true);
     m_dwell.setInterval(int(shelf::tokens::fullScreenBar_dwellMs));
     connect(&m_dwell, &QTimer::timeout, this, [this] {
@@ -42,6 +45,11 @@ LogicalOutput *FullScreenBar::outputNamed(const QString &name)
             if (o->name() == name)
                 return o;
     return nullptr;
+}
+
+bool FullScreenBar::hidden(const LogicalOutput *o) const
+{
+    return !m_room->stays(o) && (m_always || covered(o));
 }
 
 bool FullScreenBar::blocked()
@@ -88,6 +96,8 @@ void FullScreenBar::pointerButton(PointerButtonEvent *)
 void FullScreenBar::check(const QPointF &pos, bool buttons)
 {
     if (blocked()) {
+        if (!buttons && input()->pointer()->isConstrained())
+            m_room->pointerHeld();
         m_dwell.stop();
         setInside(QString());
         return;
@@ -118,6 +128,18 @@ void FullScreenBar::setAlways(bool on)
     recheck();
 }
 
+void FullScreenBar::setStays(bool on)
+{
+    m_room->setOn(on);
+    recheck();
+}
+
+void FullScreenBar::shellGone()
+{
+    setAlways(false);
+    m_room->shellGone();
+}
+
 void FullScreenBar::setInside(const QString &screen)
 {
     if (screen == m_inside)
@@ -132,10 +154,17 @@ void FullScreenBar::setInside(const QString &screen)
 
 void FullScreenBar::recheck()
 {
-    QStringList screens;
+    QStringList screens, bars;
     for (const LogicalOutput *o : workspace()->outputs())
         if (covered(o))
             screens << o->name();
+    for (const LogicalOutput *o : workspace()->outputs())
+        if (m_room->stays(o))
+            bars << o->name();
+    if (bars != m_dbus->m_barStays) {
+        m_dbus->m_barStays = bars;
+        Q_EMIT m_dbus->BarStaysScreens(bars);
+    }
     if (screens != m_dbus->m_fullScreen) {
         m_dbus->m_fullScreen = screens;
         Q_EMIT m_dbus->FullScreenScreens(screens);

@@ -172,6 +172,8 @@ qt_before=$(qt_version)
 if [ $FORCE = 0 ]; then
   echo "==> System update"
   sudo pacman -Syu || { echo "!! The system update didn't finish (see above). Shelf was not touched."; exit 1; }
+  aur=$(pacman -Qqm 2>/dev/null | grep -cvE '^shelf(kit$|-)' || true)
+  [ "${aur:-0}" -gt 0 ] && echo "   ($aur installed packages aren't from Arch's repositories. The App Store updates those from the AUR.)"
   command -v flatpak >/dev/null && { echo "==> Flatpak update"; flatpak update -y --noninteractive || true; }
 fi
 

@@ -37,6 +37,10 @@ Rectangle {
                 width: (seg.width - 2 * Tokens.settingsSegmentInset) / seg.segments.length
                 height: parent.height
                 color: "transparent"
+                Accessible.role: Accessible.RadioButton
+                Accessible.name: modelData.text
+                Accessible.checked: selected
+                Accessible.onPressAction: if (usable && !selected) seg.activated(modelData.value)
                 Rectangle {   // divider between two unselected segments
                     visible: cell.index > 0 && !cell.selected && seg.segments[cell.index - 1].value !== seg.value
                     width: 1; height: parent.height * 0.5

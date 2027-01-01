@@ -1,7 +1,7 @@
 # Arch's packages in the App Store
 
 The App Store shows Flathub's apps and those of Arch's repositories behind one Get / Open button; "Move to Trash" in the Apps view
-uninstalls both kinds. AUR stays out. Code: `apps/common/packagekit.{h,cpp}` (D-Bus client), `apps/appstore/src/packagekitbackend.cpp`,
+uninstalls both kinds. The AUR is a section of its own: [aur.md](aur.md). Code: `apps/common/packagekit.{h,cpp}` (D-Bus client), `apps/appstore/src/packagekitbackend.cpp`,
 `shell/backend/appremover.cpp`. The catalog is the package `archlinux-appstream-data`.
 
 ## Rules, and why
@@ -23,7 +23,8 @@ uninstalls both kinds. AUR stays out. Code: `apps/common/packagekit.{h,cpp}` (D-
 
 ## The same app in both
 
-Flathub's entry is shown, unless Arch's package is the one that is installed. Same = same id, or same name and same last part of the id.
+Discover and the category pages show Flathub's apps only. Arch's are under Arch Packages: the apps, and every other package by name. In the
+search each result says where it comes from. Same = same id, or same name and same last part of the id.
 
 ## Tests
 

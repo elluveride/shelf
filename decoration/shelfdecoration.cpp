@@ -70,6 +70,13 @@ bool Decoration::isDark() const
     return window()->palette().window().color().lightnessF() < 0.5;
 }
 
+bool Decoration::event(QEvent *e)
+{
+    if (e->type() == QEvent::DynamicPropertyChange)
+        update();
+    return KDecoration3::Decoration::event(e);
+}
+
 bool Decoration::isEdited() const
 {
     return window()->caption().endsWith(u"\u2014 Edited");   // how Shelf's apps mark it in the title; Wayland has no word for it
@@ -312,7 +319,10 @@ void Decoration::paint(QPainter *painter, const QRectF &repaintArea)
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing);
     painter->setPen(Qt::NoPen);
-    painter->setBrush(qc(dark ? t::titlebar_dark : t::titlebar_light));
+    QColor body = qc(dark ? t::titlebar_dark : t::titlebar_light);
+    if (property("shelfSeeThrough").toBool())   // shelf-glass blurs behind the whole window
+        body.setAlphaF(t::titlebarSeeThrough);
+    painter->setBrush(body);
     // Top corners rounded here; KWin clips everything (incl. bottom corners) to borderRadius anyway.
     QPainterPath bandClip;
     bandClip.addRect(band);

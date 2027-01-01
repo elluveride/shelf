@@ -11,6 +11,8 @@ Column {
     property string action: ""      // a button under the text
     signal actionClicked()
     spacing: Tokens.appStoreHeroTitleGap
+    Accessible.role: Accessible.StaticText
+    Accessible.name: subtitle !== "" ? title + ". " + subtitle : title
 
     SFSymbol {
         visible: empty.symbol !== "" && !empty.busy

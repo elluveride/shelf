@@ -45,11 +45,12 @@ Column {
     }
 
     Group {
-        SettingRow {   // macOS also has Never and On Desktop Only: over a full-screen app Shelf's bar always hides
+        SettingRow {   // Never and On Desktop Only: full-screen windows begin under the bar
             label: qsTr("Automatically hide and show the menu bar")
             PopupButton {
                 objectName: "menuBarAutohide"
-                options: [{ value: "always", text: qsTr("Always") }, { value: "fullscreen", text: qsTr("In Full Screen Only") }]
+                options: [{ value: "always", text: qsTr("Always") }, { value: "desktop", text: qsTr("On Desktop Only") },
+                          { value: "fullscreen", text: qsTr("In Full Screen Only") }, { value: "never", text: qsTr("Never") }]
                 value: ShellSettings.menuBarAutohide
                 onActivated: (v) => ShellSettings.menuBarAutohide = v
             }

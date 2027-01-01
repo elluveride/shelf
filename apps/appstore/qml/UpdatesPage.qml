@@ -11,7 +11,8 @@ Page {
     readonly property var installedApps: store.revision >= 0
                                          ? store.installed().filter(a => store.updateIds.indexOf(a.id) < 0) : []
     readonly property var system: store.revision >= 0 ? store.systemUpdate() : ({})
-    Component.onCompleted: store.checkSystem()
+    readonly property var aur: store.revision >= 0 ? store.aurUpdates() : []
+    Component.onCompleted: { store.checkSystem(); store.checkAur() }
     readonly property bool anyIdle: {
         store.revision
         if (store.stateName("arch:system") === "update")
@@ -27,6 +28,7 @@ Page {
     Column {
         width: page.columnWidth
         spacing: Tokens.appStoreSectionTitleGap
+        visible: page.aur.length === 0 || page.pending.length > 0 || !!page.system.id || store.systemError !== ""
         Item {
             width: parent.width
             height: Math.max(availableHeader.implicitHeight, updateAll.height)
@@ -48,11 +50,11 @@ Page {
             }
         }
         EmptyState {
-            visible: page.pending.length === 0 && !page.system.id
+            visible: page.pending.length === 0 && !page.system.id && page.aur.length === 0
             width: parent.width
-            busy: !store.installedKnown || store.systemChecking
+            busy: !store.installedKnown || store.systemChecking || store.aurChecking
             symbol: "checkmark.circle.fill"
-            title: store.installedKnown && !store.systemChecking ? qsTr("All Apps Are Up to Date") : qsTr("Checking for Updates…")
+            title: store.installedKnown && !store.systemChecking && !store.aurChecking ? qsTr("All Apps Are Up to Date") : qsTr("Checking for Updates…")
         }
         AppRow {
             visible: !!page.system.id
@@ -77,6 +79,38 @@ Page {
                 width: page.columnWidth
                 app: modelData
                 separator: index < page.pending.length - 1
+                onOpenApp: id => page.open(id)
+            }
+        }
+    }
+
+    // not part of Update All: each shows first what changed in its build files
+    Column {
+        width: page.columnWidth
+        spacing: Tokens.appStoreSectionTitleGap
+        visible: page.aur.length > 0 || store.aurCheckError !== ""
+        SectionHeader {
+            width: parent.width
+            text: qsTr("AUR")
+            action: qsTr("Show All")
+            onActionClicked: page.router.openPage("aur")
+        }
+        Text {
+            width: parent.width
+            text: store.aurCheckError !== "" ? store.aurCheckError : qsTr("Updated one by one: you see first what changed in the build files.")
+            textFormat: Text.PlainText
+            font: Tokens.calloutStyleFont
+            color: Tokens.labelSecondary
+            wrapMode: Text.Wrap
+        }
+        Repeater {
+            model: page.aur
+            AppRow {
+                required property var modelData
+                required property int index
+                width: page.columnWidth
+                app: modelData
+                separator: index < page.aur.length - 1
                 onOpenApp: id => page.open(id)
             }
         }

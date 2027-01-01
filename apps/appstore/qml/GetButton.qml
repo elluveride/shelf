@@ -19,7 +19,9 @@ Item {
     readonly property string text: label !== "" ? label
                                   : st === "get" ? qsTr("Get")
                                   : st === "open" ? qsTr("Open")
-                                  : st === "update" ? qsTr("Update") : ""
+                                  : st === "update" ? qsTr("Update")
+                                  : st === "installed" ? qsTr("Installed") : ""      // a command line tool: nothing to open
+    readonly property bool inert: label === "" && st === "installed"
 
     implicitWidth: ringMode || spinMode ? Tokens.appStoreRingSize
                    : Math.max(large ? Tokens.appStoreGetLargeWidth : Tokens.appStoreGetWidth,
@@ -31,20 +33,21 @@ Item {
     Accessible.role: Accessible.Button
     Accessible.name: ringMode ? qsTr("Stop") : text
     Accessible.onPressAction: label !== "" ? clicked() : store.activate(appId)
+    Accessible.description: store.revision >= 0 && appId !== "" ? store.statusText(appId) : ""
 
     Rectangle {
         id: pill
         visible: !root.ringMode && !root.spinMode
         anchors.fill: parent
         radius: height / 2
-        color: root.onMedia ? (tap.pressed ? Tokens.appStoreGetButtonOnMediaPressed : Tokens.appStoreGetButtonOnMedia)
+        color: root.inert ? "transparent" : root.onMedia ? (tap.pressed ? Tokens.appStoreGetButtonOnMediaPressed : Tokens.appStoreGetButtonOnMedia)
                             : (tap.pressed ? Tokens.appStoreGetButtonPressed : Tokens.appStoreGetButton)
         Text {
             id: caption
             anchors.centerIn: parent
             text: root.text
             font: Tokens.appStoreButtonFont
-            color: Tokens.accent
+            color: root.inert ? Tokens.labelSecondary : Tokens.accent
         }
     }
 
@@ -99,7 +102,7 @@ Item {
     MouseArea {   // accepts the press, so a row's own click handler underneath never fires too
         id: tap
         anchors.fill: parent
-        enabled: root.label !== "" || root.st !== "removing"
+        enabled: root.label !== "" || (root.st !== "removing" && !root.inert)
         onClicked: {
             if (root.label !== "")
                 root.clicked()

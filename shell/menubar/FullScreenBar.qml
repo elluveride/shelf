@@ -37,7 +37,8 @@ QtObject {
     property Connections keyboard: Connections {
         target: ShellState
         function onMenuBarFocusRequested() {
-            if (fsb.screenName === (LayerShell.popupScreen || MainScreen.name) && (GlassLink.barHides || GlassLink.fullScreenScreens.includes(fsb.screenName))) fsb.show()
+            if (fsb.screenName === (LayerShell.popupScreen || MainScreen.name) && !GlassLink.barStays.includes(fsb.screenName)
+                && (GlassLink.barHides || GlassLink.fullScreenScreens.includes(fsb.screenName))) fsb.show()
         }
     }
     // a moment's grace: a click on a menu title moves the pointer out of the bar before the menu counts as open

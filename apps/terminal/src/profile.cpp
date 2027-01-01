@@ -199,7 +199,7 @@ void Profile::load()
         p.blink = s.value(QStringLiteral("blink"), false).toBool();
         p.columns = qBound(20, s.value(QStringLiteral("columns"), 80).toInt(), 400);
         p.lines = qBound(5, s.value(QStringLiteral("lines"), 24).toInt(), 200);
-        p.opacity = qBound(20, s.value(QStringLiteral("opacity"), 100).toInt(), 100);
+        p.opacity = qBound(10, s.value(QStringLiteral("opacity"), 100).toInt(), 100);
         p.blur = s.value(QStringLiteral("blur"), true).toBool();
         m_saved << p;
     }

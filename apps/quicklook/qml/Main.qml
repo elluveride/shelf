@@ -58,8 +58,9 @@ Window {
             return Qt.size(Tokens.quicklookMediaWidth, Tokens.quicklookMediaHeight)
         return Qt.size(Tokens.quicklookGenericWidth, Tokens.quicklookGenericHeight)
     }
-    width: visibility === Window.FullScreen ? Screen.width : wanted.width
-    height: visibility === Window.FullScreen ? Screen.height : wanted.height
+    // In full screen the compositor says how large: the menu bar may stay above (Settings > Menu Bar)
+    Binding { win.width: win.wanted.width; when: win.visibility !== Window.FullScreen; restoreMode: Binding.RestoreNone }
+    Binding { win.height: win.wanted.height; when: win.visibility !== Window.FullScreen; restoreMode: Binding.RestoreNone }
     // On a busy machine a size that changes while the window is still being mapped (a video found broken) can lose
     // against the compositor's first configure: ask again
     onWantedChanged: resize.restart()
@@ -69,8 +70,8 @@ Window {
         onTriggered: {
             if (win.visibility !== Window.Windowed || (win.width === win.wanted.width && win.height === win.wanted.height))
                 return
-            win.width = Qt.binding(() => win.visibility === Window.FullScreen ? Screen.width : win.wanted.width)
-            win.height = Qt.binding(() => win.visibility === Window.FullScreen ? Screen.height : win.wanted.height)
+            win.width = win.wanted.width
+            win.height = win.wanted.height
         }
     }
 

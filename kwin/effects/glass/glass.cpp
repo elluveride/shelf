@@ -273,6 +273,7 @@ void ShelfGlassEffect::reconfigure(ReconfigureFlags)
     m_clipAllWindows = cfg.readEntry("ClipAllWindows", true);
     // Apps with see-through windows that don't ask for blur, as no Firefox does on Linux: Zen with a transparency mod
     m_blurBehind = cfg.readEntry("BlurBehind", QStringList{QStringLiteral("app.zen_browser.zen"), QStringLiteral("zen")});
+    m_lightBlur = cfg.readEntry("LightBlur", QStringList{QStringLiteral("org.shelf.terminal")});
     for (QString &c : m_blurBehind)
         c = c.trimmed().toLower();
     m_frameBudgetMs = cfg.readEntry("FrameBudgetMs", double(shelf::tokens::glassFrameBudgetMs));
@@ -496,6 +497,10 @@ void ShelfGlassEffect::setQuality(Quality q)
     effects->addRepaintFull();
 }
 
+// Wallpaper Engine's player (shell/backend/livewallpaper.h) lies below the see-through desktop and moves with it
+static constexpr QStringView kLivePlayer = u"linux-wallpaperengine";
+static bool isWallpaper(const QString &scope) { return scope == u"shelf-desktop" || scope == kLivePlayer; }
+
 QString ShelfGlassEffect::shelfScope(const EffectWindow *w) const
 {
     SurfaceInterface *s = w->surface();
@@ -514,7 +519,7 @@ void ShelfGlassEffect::trackLayerSurfaces()
     }
     connect(shell, &LayerShellV1Interface::surfaceCreated, this, [this](LayerSurfaceV1Interface *ls) {
         const QString scope = ls->scope();
-        if (!scope.startsWith(u"shelf-"))
+        if (!scope.startsWith(u"shelf-") && scope != kLivePlayer)
             return;
         SurfaceInterface *surface = ls->surface();
         m_shelfScopes.insert(surface, scope);
@@ -630,11 +635,26 @@ void ShelfGlassEffect::updateBlurRegion(EffectWindow *w)
     if (w->decorationHasAlpha() && decorationSupportsBlurBehind(w))
         frame = decorationBlurRegion(w);
 
+    // nearly all: apps leave out the rounded corners
+    bool wholeFrame = false;
+    if (content && !behindApp && w->decoration() && scope.isEmpty()) {
+        const RectF inside = w->contentsRect();
+        qreal area = content->isEmpty() ? inside.width() * inside.height() : 0;
+        for (const RectF &r : (content->translated(inside.topLeft()) & inside).rects())
+            area += r.width() * r.height();
+        wholeFrame = area > 0.95 * inside.width() * inside.height();
+    }
+    if (w->decoration() && w->decoration()->property("shelfSeeThrough").toBool() != wholeFrame)
+        w->decoration()->setProperty("shelfSeeThrough", wholeFrame);   // shelf-decoration paints its band accordingly
+
     if (content || frame) {
         GlassWindowData &data = m_windows[w];
         data.content = content;
+        data.wholeFrame = wholeFrame;
         data.frame = frame;
         data.behindApp = behindApp;
+        data.lightBlur = scope.isEmpty() && w->window()
+            && (m_lightBlur.contains(w->window()->resourceClass().toLower()) || m_lightBlur.contains(w->window()->desktopFileName().toLower()));
         data.shelfSurface = shelf || !ownGlass.isEmpty();
         data.whiteInk = shelf && std::any_of(std::begin(shelf::tokens::glassDarkDimSurfaces), std::end(shelf::tokens::glassDarkDimSurfaces),
                                              [&](const char *s) { return scope.startsWith(QLatin1String(s)); });
@@ -831,7 +851,9 @@ RegionF ShelfGlassEffect::blurRegion(EffectWindow *w) const
         const auto &content = it->second.content;
         const auto &frame = it->second.frame;
         if (content) {
-            if (it->second.behindApp)
+            if (it->second.wholeFrame && w->decoration())
+                region = RectF(QPointF(), w->frameGeometry().size());
+            else if (it->second.behindApp)
                 region = seeThrough(w);
             else if (content->isEmpty())
                 region = w->contentsRect();
@@ -916,7 +938,7 @@ void ShelfGlassEffect::prePaintWindow(RenderView *view, EffectWindow *w, WindowP
         }
     }
     if (m_unlock && m_unlock->animating()) {
-        if (shelfScope(w) == u"shelf-desktop")
+        if (isWallpaper(shelfScope(w)))
             data.setTransformed();
         else
             data.setTranslucent();
@@ -1142,7 +1164,7 @@ GlassDBus::GlassDBus(ShelfGlassEffect *effect)
         if (service == m_darkClient)
             m_effect->setDark(false);
         if (service == m_barClient && m_bar)
-            m_bar->setAlways(false);
+            m_bar->shellGone();
         if (service == m_areaClient)
             m_areas->clear();
         if (service == m_hungClient)
@@ -1223,15 +1245,27 @@ void GlassDBus::SetDark(bool dark)
     m_effect->setDark(dark);
 }
 
-void GlassDBus::SetBarHides(bool on)
+void GlassDBus::watchBarClient()
 {
     if (calledFromDBus()) {
         m_barClient = message().service();
         if (!m_motionClients->watchedServices().contains(m_barClient))
             m_motionClients->addWatchedService(m_barClient);
     }
+}
+
+void GlassDBus::SetBarHides(bool on)
+{
+    watchBarClient();
     if (m_bar)
         m_bar->setAlways(on);
+}
+
+void GlassDBus::SetBarStays(bool on)
+{
+    watchBarClient();
+    if (m_bar)
+        m_bar->setStays(on);
 }
 
 void ShelfGlassEffect::setDark(bool dark)
@@ -1451,7 +1485,7 @@ bool ShelfGlassEffect::paintWindow(const RenderTarget &renderTarget, const Rende
         }
     }
     if (m_unlock && m_unlock->animating()) {
-        const bool wallpaper = shelfScope(w) == u"shelf-desktop";
+        const bool wallpaper = isWallpaper(shelfScope(w));
         // larger than its display for a moment: never onto the one beside it
         if (wallpaper && !viewport.renderRect().contains(w->frameGeometry().center()))
             return true;
@@ -1652,7 +1686,7 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
                                // left square glass outside the Dock's rounded corners
             tileRadii.append(std::min(info.tileRadius * zoom, std::min(tiles.last().width(), tiles.last().height()) / 2.0));
         else
-            tileRadii.append(zoom != 1.0 ? -zoom - 1 : -1); // the window's border radius (times the zoom)
+            tileRadii.append(-zoom - 1); // the window's border radius times the zoom
     }
 
     // Per tile: the blur-shape rects inside it, clipped to the repaint region, in device coords of the background.
@@ -1685,8 +1719,8 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
 
     // The blurred chain from an earlier frame is still right if nothing under the backdrop rect changed since
     // (prePaintWindow proved it this frame) and that blur saw the whole rect.
-    const size_t iterations = info.centerBlur ? m_centerIterations : info.clearBlur ? m_clearIterations : m_iterationCount;
-    const float blurOffset = info.centerBlur ? m_centerOffset : info.clearBlur ? m_clearOffset : m_offset;
+    const size_t iterations = info.centerBlur ? m_centerIterations : info.clearBlur || info.lightBlur ? m_clearIterations : m_iterationCount;
+    const float blurOffset = info.centerBlur ? m_centerOffset : info.clearBlur || info.lightBlur ? m_clearOffset : m_offset;
     const bool backdropClean = std::exchange(render.backdropClean, false);
     if (render.framebuffers.size() != (iterations + 1) || render.textures[0]->size() != backgroundRect.size()
         || render.textures[0]->internalFormat() != textureFormat) {
@@ -1822,8 +1856,10 @@ void ShelfGlassEffect::blur(const RenderTarget &renderTarget, const RenderViewpo
             }
             setOpacity(shown, t);
             const RectF nativeBox = tiles[t].scaled(viewport.scale()).rounded().translated(-scaledBackgroundRect.topLeft());
-            const qreal zoom = tileRadii[t] < 0 ? -tileRadii[t] - 1 : 1;   // -1 - zoom: window radius times zoom
-            const BorderRadius nativeRadius = (tileRadii[t] < 0 ? w->window()->borderRadius().scaled(zoom) : BorderRadius(tileRadii[t]))
+            const qreal zoom = tileRadii[t] < 0 ? -tileRadii[t] - 1 : 1;   // -1 - zoom: window radius times zoom (a plain -1 read as zoom 0: square blur at round corners)
+            // a decorated window's radius is its decoration's: Window has none then, and the blur stuck out at the corners
+            const BorderRadius windowRadius = w->decoration() ? BorderRadius::from(w->decoration()->borderRadius()) : w->window()->borderRadius();
+            const BorderRadius nativeRadius = (tileRadii[t] < 0 ? windowRadius.scaled(zoom) : BorderRadius(tileRadii[t]))
                                                   .scaled(viewport.scale()).rounded();
             shader->setUniform(boxLocation, QVector4D(nativeBox.horizontalCenter(), nativeBox.verticalCenter(),
                                                       nativeBox.width() * 0.5, nativeBox.height() * 0.5));

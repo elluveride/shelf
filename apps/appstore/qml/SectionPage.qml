@@ -12,7 +12,7 @@ GridView {
     readonly property bool searching: query !== ""
     readonly property var info: sectionId !== "" && store.catalogRevision >= 0 ? store.sectionInfo(sectionId) : ({})
     readonly property var apps: store.catalogRevision < 0 ? []
-                                : searching ? store.search(query, Tokens.appStoreSearchLimit)
+                                : searching ? (store.aurRevision, store.search(query, Tokens.appStoreSearchLimit))
                                 : store.section(sectionId, -1)
     readonly property real columnWidth: width - 2 * Tokens.appStoreContentMargin
     readonly property int cols: Math.max(1, Math.floor((columnWidth + Tokens.appStoreAppRowColumnGap)
@@ -20,7 +20,14 @@ GridView {
 
     function open(id) { page.router.openPage("app:" + id) }
     // the catalog arrives after the page exists; a new model would otherwise leave the header scrolled out of view
-    onAppsChanged: Qt.callLater(positionViewAtBeginning)
+    // (the AUR's results come later than the others: they are added below, and the view stays where it is)
+    property string shownFor: "-"
+    onAppsChanged: {
+        const y = shownFor === query + sectionId && searching && contentY - originY > Tokens.appStoreTitleTop ? contentY : NaN
+        shownFor = query + sectionId
+        Qt.callLater(() => isNaN(y) ? positionViewAtBeginning() : contentY = y)
+    }
+    onQueryChanged: store.searchAur(query)
 
     clip: true
     boundsBehavior: Flickable.StopAtBounds
@@ -53,13 +60,22 @@ GridView {
             width: parent.width
             text: page.info.kind === "section" ? qsTr("Top Apps") : ""
         }
-        NoCatalog { id: noCatalog; width: parent.width }
+        NoCatalog { id: noCatalog; width: parent.width; visible: needed && page.apps.length === 0 }
         EmptyState {
             visible: page.apps.length === 0 && !noCatalog.needed
             width: parent.width
             symbol: "magnifyingglass"
             title: page.searching ? qsTr("No Results") : qsTr("No Apps")
             subtitle: page.searching ? qsTr("Try a new search.") : ""
+        }
+        Text {
+            visible: text !== ""
+            width: parent.width
+            text: !page.searching ? "" : store.aurSearching ? qsTr("Searching the AUR too…") : store.aurError !== "" ? store.aurError : ""
+            textFormat: Text.PlainText
+            font: Tokens.calloutStyleFont
+            color: Tokens.labelSecondary
+            wrapMode: Text.Wrap
         }
     }
 
@@ -73,6 +89,7 @@ GridView {
             width: page.cellWidth - Tokens.appStoreAppRowColumnGap
             height: parent.height
             app: cell.modelData
+            showSource: page.searching
             onOpenApp: id => page.open(id)
         }
     }

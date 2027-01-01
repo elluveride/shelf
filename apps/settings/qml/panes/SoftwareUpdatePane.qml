@@ -66,6 +66,7 @@ Column {
         acceptText: qsTr("Update and Rebuild")
         onAccepted: { open = false; SoftwareUpdate.install(true) }
     }
+    Note { text: qsTr("Packages from the AUR aren\u2019t part of this. Update them in the App Store, where you can read what changed.") }
     Note {
         visible: !SoftwareUpdate.fresh
         text: qsTr("Without the pacman-contrib package this only shows what was new at the last update of the package lists. Update Now then also checks whether Shelf needs a rebuild.")
