@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import org.shelf.phone.protocol.Bad
 import org.shelf.phone.protocol.Message
 import org.shelf.phone.protocol.Names
 import org.shelf.phone.protocol.Schema
@@ -191,13 +192,17 @@ class Hub(val app: Context) {
 
     fun set(s: Switch, yes: Boolean) { settings[s] = yes; refresh() }
 
+    /** Throws Bad for what the PC must not say: then the line ends */
     fun hear(m: Message) {
         when (m.name) {
             "ping" -> say("pong")
             "state" -> pcCan = m.words("can").toSet()
             "unpair" -> forget(tell = false)
             "bye" -> { trouble = m.text("why"); if (trouble == "not-paired") forget(tell = false) }
-            else -> features.firstOrNull { f -> var mine = false; safely(m.name.substringBefore('.')) { mine = f.hear(m) }; mine }
+            else -> for (f in features) {
+                val mine = try { f.hear(m) } catch (e: Bad) { throw e } catch (e: Exception) { Log.w("Shelf", "${m.name}: ${e.javaClass.simpleName}"); true }
+                if (mine) break
+            }
         }
     }
 

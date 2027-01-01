@@ -54,6 +54,7 @@ class ScreenService : Service() {
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
     private var size = 0 to 0
+    private var mine = 0
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -61,11 +62,12 @@ class ScreenService : Service() {
         val data = i?.getParcelableExtra("data", Intent::class.java) ?: return START_NOT_STICKY.also { stopSelf() }
         val n = hub.tell.builder("line").setContentTitle("${hub.pcName} shows this screen").setOngoing(true).addAction(hub.tell.button("video/stop", "Stop") { hub.video.stop("stopped") }).build()
         ServiceCompat.startForeground(this, 20, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        mine = hub.video.wanted?.id ?: 0
         hub.safely("screen") {
             val p = getSystemService(MediaProjectionManager::class.java).getMediaProjection(Activity.RESULT_OK, data) ?: return@safely
             projection = p
             p.registerCallback(object : MediaProjection.Callback() {
-                override fun onStop() { hub.video.stop(if (getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) "locked" else "stopped") }
+                override fun onStop() { hub.video.stop(if (getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) "locked" else "stopped", mine) }
             }, hub.tell.main)
             show()
             getSystemService(DisplayManager::class.java).registerDisplayListener(turned, hub.tell.main)
@@ -81,7 +83,7 @@ class ScreenService : Service() {
     }
 
     private fun show() {
-        val w = hub.video.wanted ?: return
+        val w = hub.video.wanted?.takeIf { it.id == mine } ?: return
         val b = (getSystemService(Context.WINDOW_SERVICE) as WindowManager).maximumWindowMetrics.bounds
         val now = Encoder.size(b.width(), b.height(), w.most)
         if (now == size) return
@@ -102,5 +104,5 @@ class ScreenService : Service() {
         stopSelf()
     }
 
-    override fun onDestroy() { hub.video.stop("stopped"); super.onDestroy() }
+    override fun onDestroy() { hub.video.stop("stopped", mine); super.onDestroy() }
 }

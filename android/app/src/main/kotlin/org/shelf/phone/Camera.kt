@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -97,6 +98,7 @@ class CameraService : Service(), LifecycleOwner {
     override val lifecycle = LifecycleRegistry(this)
     private var provider: ProcessCameraProvider? = null
     private var front = false
+    private var mine = 0
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -104,6 +106,7 @@ class CameraService : Service(), LifecycleOwner {
         val n = hub.tell.builder("line").setContentTitle("${hub.pcName} sees through the camera").setOngoing(true).addAction(hub.tell.button("video/stop", "Stop") { hub.video.stop("stopped") }).build()
         ServiceCompat.startForeground(this, 21, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA)
         front = hub.video.wanted?.front == true
+        mine = hub.video.wanted?.id ?: 0
         now = this
         lifecycle.currentState = Lifecycle.State.RESUMED
         val coming = ProcessCameraProvider.getInstance(this)
@@ -112,13 +115,13 @@ class CameraService : Service(), LifecycleOwner {
     }
 
     private fun bind() {
-        val w = hub.video.wanted ?: return
+        val w = hub.video.wanted?.takeIf { it.id == mine } ?: return
         val p = provider ?: return
         // the side asked for, or the one there is
         val sides = listOf(CameraSelector.DEFAULT_FRONT_CAMERA, CameraSelector.DEFAULT_BACK_CAMERA).let { if (front) it else it.reversed() }
         val side = sides.firstOrNull { p.hasCamera(it) } ?: run { hub.video.refuse("failed"); return stopSelf() }
         val size = if (w.most >= 1920) Size(1920, 1080) else Size(1280, 720)
-        val preview = Preview.Builder().setResolutionSelector(ResolutionSelector.Builder().setResolutionStrategy(ResolutionStrategy(size, ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)).build())
+        val preview = Preview.Builder().setResolutionSelector(ResolutionSelector.Builder().setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY).setResolutionStrategy(ResolutionStrategy(size, ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)).build())
             .setTargetRotation(Surface.ROTATION_0).build()
         preview.setSurfaceProvider(ContextCompat.getMainExecutor(this)) { request ->
             val turn = p.getCameraInfo(side).getSensorRotationDegrees(Surface.ROTATION_0) / 90
@@ -138,7 +141,7 @@ class CameraService : Service(), LifecycleOwner {
         stopSelf()
     }
 
-    override fun onDestroy() { hub.video.stop("stopped"); super.onDestroy() }
+    override fun onDestroy() { hub.video.stop("stopped", mine); super.onDestroy() }
 
     companion object {
         private var now: CameraService? = null

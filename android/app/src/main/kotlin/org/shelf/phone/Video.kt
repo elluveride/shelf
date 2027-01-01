@@ -45,7 +45,7 @@ class Encoder(private val hub: Hub, private val id: Int, width: Int, height: Int
         codec.setCallback(object : MediaCodec.Callback() {
             override fun onInputBufferAvailable(c: MediaCodec, i: Int) = Unit
             override fun onOutputFormatChanged(c: MediaCodec, f: MediaFormat) = Unit
-            override fun onError(c: MediaCodec, e: MediaCodec.CodecException) { hub.video.stop("failed") }
+            override fun onError(c: MediaCodec, e: MediaCodec.CodecException) { hub.video.stop("failed", id) }
             override fun onOutputBufferAvailable(c: MediaCodec, i: Int, info: MediaCodec.BufferInfo) {
                 if (over) return
                 val data = ByteArray(info.size)
@@ -152,8 +152,10 @@ class Video(private val hub: Hub) {
         return e.surface
     }
 
-    @Synchronized fun stop(why: String?) {
+    /** `only`: nothing happens if another one has begun meanwhile. A service that ends late must not end its successor. */
+    @Synchronized fun stop(why: String?, only: Int? = null) {
         val w = wanted ?: return
+        if (only != null && w.id != only) return
         if (!running) return refuse("refused")
         wanted = null
         encoder?.end()

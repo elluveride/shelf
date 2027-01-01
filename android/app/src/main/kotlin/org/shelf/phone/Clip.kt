@@ -60,7 +60,7 @@ class Clip(hub: Hub) : Feature(hub, Switch.Clipboard) {
 /** Quick Settings: sends the clipboard. It opens an invisible window for a moment, because only a window in front may read it. */
 class ClipTile : TileService() {
     override fun onStartListening() {
-        qsTile?.apply { state = if (hub.state == Hub.State.Connected) android.service.quicksettings.Tile.STATE_INACTIVE else android.service.quicksettings.Tile.STATE_UNAVAILABLE; updateTile() }
+        qsTile?.apply { state = android.service.quicksettings.Tile.STATE_INACTIVE; updateTile() }
     }
 
     override fun onClick() {

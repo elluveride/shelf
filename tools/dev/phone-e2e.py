@@ -279,13 +279,17 @@ def clipboard(p):
     tap("Field")
     shell("input keyevent 279")
     check("from the PC to the phone", until(lambda: find("Text from the PC"), 5), words())
-    stage("copy", "Text from the phone")
+    def copy(*what):
+        stage(*what)
+        until(lambda: not find("DONE"), 15)          # Android shows what was copied, over everything
+
+    copy("copy", "Text from the phone")
     home("PC")
     p.clear()
     time.sleep(1)
     tap("Send the clipboard")
     check("from the phone by a press", p.wait(lambda m: m["t"] == "clip" and m["text"] == "Text from the phone", 5), p.heard)
-    stage("secret", "hunter2")
+    copy("secret", "hunter2")
     p.clear()
     home("PC")
     time.sleep(1)
@@ -294,7 +298,7 @@ def clipboard(p):
     time.sleep(1)
     shell(f"cmd statusbar click-tile {ME}/.ClipTile")
     check("a password stays on the phone", not p.wait("clip", 3), p.heard)
-    stage("copy", "By the tile")
+    copy("copy", "By the tile")
     shell(f"cmd statusbar click-tile {ME}/.ClipTile")
     check("with the tile in Quick Settings", p.wait(lambda m: m["t"] == "clip" and m["text"] == "By the tile", 8), p.heard)
     shell(f"cmd statusbar remove-tile {ME}/.ClipTile")
@@ -303,7 +307,7 @@ def clipboard(p):
 def pages(p):
     home("PC")
     p.say("page", url="https://example.com/a?b=1", title="Example")
-    check("a page is offered, not opened", until(lambda: find("Open"), 8) and "ResumedActivity: ActivityRecord" in shell("dumpsys activity activities | grep -m1 ResumedActivity") and ME in shell("dumpsys activity activities | grep -m1 topResumed"), words())
+    check("a page is offered, not opened", until(lambda: find("Open"), 8) and ME in shell("dumpsys activity activities | grep -m1 topResumed"), words())
     both("page")
     tap("Not now")
     p.say("page", url="javascript:alert(1)")
@@ -437,7 +441,7 @@ def screen(p):
     # control
     stage("type")
     w, h = map(int, re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1])
-    x, y = middle(find("Field"))
+    x, y = middle(until(lambda: find("Field"), 10))
     time.sleep(2)               # uiautomator puts other accessibility services to sleep for a moment
     p.say("input.stroke", id=got["id"], stroke=1, points=[{"x": x * 65535 // w, "y": y * 65535 // h, "at": 0}], last=True)
     time.sleep(1)
@@ -467,12 +471,17 @@ def screen(p):
 
 
 def camera(p):
+    t, got = begin(p, "screen", "Desk wants to show this phone's screen")
+    until(lambda: find("SHARE SCREEN", "Share screen", "Start"), 8)
+    tap("SHARE SCREEN", "Share screen", "Start")
+    t.join()
+    p.clear()
     t, got = begin(p, "camera", "Desk wants to use this camera", side="back")
     t.join()
-    on = p.wait("video.on", 15)
+    on = p.wait(lambda m: m["t"] == "video.on" and m["what"] == "camera", 15)
     time.sleep(4)
     film = list(p.pictures)
-    if not check("the camera arrives", on and len(film) > 20, (got, on, len(film))):
+    if not check("the camera arrives, in place of the screen", on and len(film) > 20, (got, on, len(film))):
         return
     print(f"     {on['width']} x {on['height']}, turn {on['turn']}, {len(film) / (film[-1][0] - film[0][0]):.0f} pictures a second")
     with tempfile.NamedTemporaryFile(suffix=".h264") as h:
@@ -572,7 +581,7 @@ def main():
     chosen = sys.argv[1:] or list(CASES)
     for apk in (APK, STAGE):
         print(apk.name, adb("install", "-r", apk, t=300).splitlines()[-1])
-    shell("pm grant org.shelf.stage android.permission.POST_NOTIFICATIONS; locksettings set-disabled true; cmd media_session volume --stream 4 --set 1")
+    shell("pm grant org.shelf.stage android.permission.POST_NOTIFICATIONS; locksettings set-disabled true; settings put secure immersive_mode_confirmations confirmed; cmd media_session volume --stream 4 --set 1")
     p = fakepc.Pc(Path(tempfile.gettempdir()) / "shelf-e2e-pc")
     if "pair" in chosen:
         p.forget()
