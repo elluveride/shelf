@@ -44,7 +44,13 @@ object Scan {
             }
             if (n > size) { size = n; biggest = patch }
         }
-        if (size < all / 10 || size > all * 97 / 100) return null
+        // a dark photo or a code on the page belongs to it: from the first to the last pixel of each line
+        size = (0 until height).sumOf { y ->
+            var from = -1; var to = -2
+            for (i in y * width until (y + 1) * width) if (seen[i] == biggest) { if (from < 0) from = i; to = i }
+            if (from < 0) 0 else to - from + 1
+        }
+        if (biggest == 0 || size < all / 10 || size > all * 97 / 100) return null
         // its corners reach furthest along the diagonals
         val corner = IntArray(4) { -1 }
         fun reach(k: Int, i: Int): Int { val x = i % width; val y = i / width; return when (k) { 0 -> -x - y; 1 -> x - y; 2 -> x + y; else -> y - x } }

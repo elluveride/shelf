@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -31,7 +32,9 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,13 +73,19 @@ import kotlin.math.roundToInt
 fun Text(text: String, style: TextStyle = Type.body, color: Color = LocalLook.current.colors.label, modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE, center: Boolean = false) =
     BasicText(text, modifier, style.copy(color = color, textAlign = if (center) TextAlign.Center else TextAlign.Start), maxLines = lines, overflow = TextOverflow.Ellipsis)
 
+/** True inside a sheet: glass doesn't lie on glass, so the buttons there are plain fills that give way in the same manner */
+val LocalOnGlass = compositionLocalOf { false }
+
 /** A button of glass. `strong` is the one that stands out: tinted in the accent. */
 @Composable
 fun GlassButton(label: String, behind: Backdrop, modifier: Modifier = Modifier, symbol: Symbol? = null, strong: Boolean = false, enabled: Boolean = true, press: () -> Unit) {
     val look = LocalLook.current
     val p = rememberPress()
     val ink = if (strong) Color.White else look.colors.label
-    Row(modifier.pressable(p).glass(behind, press = p, tint = if (strong) Color(0xFF0066E0) else null).clip(RoundedCornerShape(50))
+    val blue = Color(0xFF0066E0)
+    val ground = if (!LocalOnGlass.current) Modifier.glass(behind, press = p, tint = if (strong) blue else null)
+        else Modifier.background(if (strong) blue else look.colors.label.copy(alpha = if (look.dark) 0.16f else 0.09f), RoundedCornerShape(50)).then(if (look.contrast) Modifier.border(1.dp, look.colors.separator, RoundedCornerShape(50)) else Modifier)
+    Row(modifier.pressable(p).then(ground).clip(RoundedCornerShape(50))
         .clickable(remember { MutableInteractionSource() }, null, enabled, role = Role.Button, onClick = press).heightIn(min = 50.dp).padding(horizontal = 22.dp, vertical = 12.dp).graphicsLayer { alpha = if (enabled) 1f else 0.45f; compositingStrategy = CompositingStrategy.ModulateAlpha },
         Arrangement.Center, Alignment.CenterVertically) {
         if (symbol != null) { Icon(symbol, ink, size = 20.dp); Spacer(Modifier.width(8.dp)) }
@@ -171,7 +180,7 @@ fun GlassSheet(open: Boolean, title: String, behind: Backdrop, close: () -> Unit
             if (look.calm) alpha = up.value else translationY = (1f - up.value) * (size.height + 60.dp.toPx())
         }.glass(behind, radius = 34.dp).clickable(remember { MutableInteractionSource() }, null, enabled = false) { }.padding(24.dp).semantics { paneTitle = title }, Arrangement.spacedBy(14.dp)) {
             Text(title, Type.title, modifier = Modifier.semantics { heading() })
-            content()
+            CompositionLocalProvider(LocalOnGlass provides true) { content() }
         }
     }
 }

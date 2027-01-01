@@ -32,6 +32,14 @@ class ScanTest {
         }
     }
 
+    @Test fun aPageWithADarkPhotoOnIt() {
+        val p = picture(listOf(40 to 50, 200 to 50, 200 to 280, 40 to 280))
+        for (y in 80..240) for (x in 60..180) p[y * w + x] = 40
+        val found = Scan.corners(p, w, h)!!
+        assertEquals(40 / 239f, found[0].first, 0.02f)
+        assertEquals(280 / 319f, found[2].second, 0.02f)
+    }
+
     @Test fun findsNothingWhereNothingIs() {
         assertNull(Scan.corners(picture(null), w, h))
         assertNull(Scan.corners(ByteArray(w * h) { 200.toByte() }, w, h))

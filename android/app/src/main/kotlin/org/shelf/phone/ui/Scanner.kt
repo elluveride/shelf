@@ -22,6 +22,7 @@ import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
 import com.google.zxing.MultiFormatReader
 import com.google.zxing.PlanarYUVLuminanceSource
+import com.google.zxing.common.GlobalHistogramBinarizer
 import com.google.zxing.common.HybridBinarizer
 import java.util.concurrent.Executors
 
@@ -63,8 +64,8 @@ fun CameraView(modifier: Modifier = Modifier, selector: CameraSelector = CameraS
     AndroidView({ view }, modifier)
 }
 
-/** Reads QR codes, ten times a second at most, and hands on the first that looks like ours */
-class CodeReader(private val found: (String) -> Unit) : ImageAnalysis.Analyzer {
+/** Reads QR codes, ten times a second at most, and hands on the first that looks like ours. `other`: there is a code, but not one of ours. */
+class CodeReader(private val other: () -> Unit = {}, private val found: (String) -> Unit) : ImageAnalysis.Analyzer {
     private val reader = MultiFormatReader().apply { setHints(mapOf(DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE), DecodeHintType.TRY_HARDER to true)) }
     private var last = 0L
     private var done = false
@@ -75,13 +76,18 @@ class CodeReader(private val found: (String) -> Unit) : ImageAnalysis.Analyzer {
         last = now
         val p = it.planes[0]
         val bytes = ByteArray(p.buffer.remaining()).also(p.buffer::get)
-        text(bytes, p.rowStride, it.width, it.height)?.let { t -> if (t.startsWith("SHELF-PHONE:")) { done = true; found(t) } }
+        text(bytes, p.rowStride, it.width, it.height)?.let { t -> if (t.startsWith("SHELF-PHONE:")) { done = true; found(t) } else other() }
         Unit
     }
 
-    fun text(grey: ByteArray, stride: Int, width: Int, height: Int): String? = try {
-        reader.decodeWithState(BinaryBitmap(HybridBinarizer(PlanarYUVLuminanceSource(grey, stride, height, 0, 0, width, height, false)))).text
-    } catch (_: Exception) { null } finally { reader.reset() }
+    /** Two ways to tell black from white: one copes with shadows, the other with a code so near that its squares are large */
+    fun text(grey: ByteArray, stride: Int, width: Int, height: Int): String? {
+        val source = PlanarYUVLuminanceSource(grey, stride, height, 0, 0, width, height, false)
+        for (way in listOf(HybridBinarizer(source), GlobalHistogramBinarizer(source))) {
+            try { return reader.decodeWithState(BinaryBitmap(way)).text } catch (_: Exception) { } finally { reader.reset() }
+        }
+        return null
+    }
 
     fun use(): ImageAnalysis = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build().also { it.setAnalyzer(Executors.newSingleThreadExecutor(), this) }
 }

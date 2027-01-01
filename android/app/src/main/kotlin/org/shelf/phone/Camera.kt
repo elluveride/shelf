@@ -9,7 +9,6 @@ import android.util.Size
 import android.view.Surface
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
@@ -71,7 +70,7 @@ class Camera(hub: Hub, private val video: Video) : Feature(hub, Switch.Camera) {
 class CameraActivity : ComponentActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        enableEdgeToEdge()
+        edges()
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (hub.video.wanted?.what != "camera") return finish()
         if (state == null && !hub.video.running) startForegroundService(Intent(this, CameraService::class.java))
@@ -83,8 +82,10 @@ class CameraActivity : ComponentActivity() {
                     Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(18.dp).fillMaxWidth().glass(behind, radius = 34.dp).padding(24.dp), Arrangement.spacedBy(14.dp)) {
                         Text("${hub.pcName} sees through this camera", Type.title)
                         Text("It goes on while you use another app. A notification and Android's green dot say so.")
+                        androidx.compose.runtime.CompositionLocalProvider(org.shelf.phone.ui.LocalOnGlass provides true) {
                         GlassButton("Other side", behind, Modifier.fillMaxWidth()) { CameraService.flip() }
                         GlassButton("Stop", behind, Modifier.fillMaxWidth(), strong = true) { hub.video.stop("stopped"); finish() }
+                        }
                     }
                 }
             }

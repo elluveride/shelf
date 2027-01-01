@@ -172,6 +172,13 @@ class Files(hub: Hub) : Feature(hub, Switch.Files) {
         }
     }
 
+    override fun forgotten() {
+        broke++
+        synchronized(into) { (into.going + into.waiting.map { it.id }).onEach { into.stop(it, "stopped") } }.forEach { hub.tell.settle("offer/$it") }
+        transfers.filter { !it.over && !it.incoming }.forEach { out.stop(it.id, FilesOut.End.Stopped) }
+        hub.tell.main.post(transfers::clear)
+    }
+
     /** False when there is no PC that takes files */
     fun send(files: List<Source>, scan: Boolean = false): Boolean {
         if (files.isEmpty() || hub.state != Hub.State.Connected || "files" !in hub.pcCan) return false
