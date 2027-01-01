@@ -214,6 +214,22 @@ QString ShellState::userName() const
     return qEnvironmentVariable("USER");
 }
 
+// Opt+Esc belongs to the apps while nobody wants it
+void ShellState::setSpeakKey(bool on)
+{
+    if (on == m_speakKeyOn)
+        return;
+    m_speakKeyOn = on;
+    if (!m_speakKey)
+        return;   // registerShortcuts() does it
+    if (on) {
+        KGlobalAccel::self()->setDefaultShortcut(m_speakKey, {QKeySequence(Qt::ALT | Qt::Key_Escape)});
+        KGlobalAccel::self()->setShortcut(m_speakKey, {QKeySequence(Qt::ALT | Qt::Key_Escape)});
+    } else {
+        KGlobalAccel::self()->removeAllShortcuts(m_speakKey);
+    }
+}
+
 void ShellState::registerShortcuts()
 {
     // Cmd is physical Alt remapped to Meta by keyd (IDEA.md 5.10), so Cmd+Space arrives as Meta+Space.
@@ -292,6 +308,7 @@ void ShellState::registerShortcuts()
         // Opt+Cmd+J = Write with Jarvis on the selected text
         {"jarvis-voice", "Talk to Jarvis (hold or tap)", QKeySequence(Qt::ALT | Qt::Key_Space), [] {}},
         {"jarvis-write", "Write with Jarvis", QKeySequence(Qt::META | Qt::ALT | Qt::Key_J), [this] { Q_EMIT writeRequested({}, {}, {}); }},
+        {"voiceover", "Turn VoiceOver on or off", QKeySequence(Qt::META | Qt::Key_F5), [this] { Q_EMIT voiceOverKey(); }},
         {"emoji", "Emoji & Symbols", QKeySequence(Qt::META | Qt::CTRL | Qt::Key_Space), [this] { Q_EMIT emojiRequested(); }},
         {"dock-autohide", "Turn Dock Hiding On/Off", QKeySequence(Qt::META | Qt::ALT | Qt::Key_D), [] {
              auto *s = ShellSettings::create(nullptr, nullptr);
@@ -318,6 +335,7 @@ void ShellState::registerShortcuts()
                                             QKeySequence(Qt::CTRL | Qt::Key_F2),    // KWin: Switch to Desktop 2 (keeps Meta+F2)
                                             QKeySequence(Qt::CTRL | Qt::Key_F3),    // KWin: Switch to Desktop 3
                                             QKeySequence(Qt::META | Qt::CTRL | Qt::Key_A),   // KWin: Activate Window Demanding Attention; Finder: Make Alias
+                                            QKeySequence(Qt::META | Qt::Key_F5),    // KWin: Center Pointer in Focused Window; VoiceOver
                                             QKeySequence(Qt::META | Qt::Key_D)};   // KWin: Peek at Desktop; Terminal: Split Pane Right
     const bool shelfSession = qEnvironmentVariableIntValue("SHELF_SESSION") == 1;
     if (shelfSession) {
@@ -407,6 +425,13 @@ void ShellState::registerShortcuts()
         connect(input, &InputSources::changed, this, follow);
         QTimer::singleShot(0, input, [input] { Q_EMIT input->changed(); });
     }
+    m_speakKey = new QAction(QStringLiteral("Speak selection"), this);
+    m_speakKey->setObjectName(QStringLiteral("speak-selection"));
+    m_speakKey->setProperty("componentName", QStringLiteral("shelf-shell"));
+    m_speakKey->setProperty("componentDisplayName", QStringLiteral("Shelf"));
+    connect(m_speakKey, &QAction::triggered, this, &ShellState::speakKey);
+    if (std::exchange(m_speakKeyOn, false))
+        setSpeakKey(true);
     // press/release of Opt+Space (kglobalaccel reports both; `triggered` alone can't tell hold from tap)
     connect(KGlobalAccel::self(), &KGlobalAccel::globalShortcutActiveChanged, this, [this](QAction *a, bool active) {
         if (a && a == m_voiceAction)

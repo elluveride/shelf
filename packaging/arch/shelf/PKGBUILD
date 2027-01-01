@@ -9,7 +9,7 @@ arch=(x86_64)
 url="https://example.invalid/shelf"   # no address yet
 license=(GPL-3.0-only)   # LICENSING.md; other licences are set in the packages
 makedepends=(cmake extra-cmake-modules ninja python python-pillow python-numpy qt6-base qt6-declarative qt6-tools qt6-svg qt6-wayland qt6-shadertools
-             plasma-wayland-protocols layer-shell-qt kwin kdecoration kglobalaccel kwindowsystem kguiaddons libkscreen vulkan-headers
+             plasma-wayland-protocols wayland-protocols layer-shell-qt kwin kdecoration kglobalaccel kwindowsystem kguiaddons libkscreen vulkan-headers
              gmp mpfr libwebp kparts konsole kio solid karchive libarchive kpipewire python-fonttools
              poppler-qt6 qt6-multimedia qt6-webengine syntax-highlighting kservice polkit-qt6
              hunspell libxkbcommon libpipewire libsndfile flatpak prison ffmpeg openssl)   # optional features some apps compile in (flatpak: shelf-appstore is skipped without libflatpak)
@@ -156,7 +156,7 @@ package_shelf-terminal() {
 package_shelf-settings() {
   pkgdesc="Shelf System Settings (macOS 27 Golden Gate layout)"
   depends=(shelfkit qt6-declarative kwindowsystem libxcrypt libxkbcommon flatpak)   # flatpak: installs the app of a music service
-  optdepends=('accountsservice: Users & Groups: names, passwords, adding and deleting users' 'pacman-contrib: Software Update looks for new Arch packages (checkupdates)' 'cups: Printers & Scanners'
+  optdepends=('orca: VoiceOver' 'speech-dispatcher: Read & Speak' 'espeak-ng: a voice for VoiceOver and Read & Speak' 'accountsservice: Users & Groups: names, passwords, adding and deleting users' 'pacman-contrib: Software Update looks for new Arch packages (checkupdates)' 'cups: Printers & Scanners'
               'openssh: Remote Login' 'samba: File Sharing' 'efibootmgr: Startup Disk')
   _install_component
   _take /usr/bin/shelf-settings /usr/share/applications/org.shelf.settings.desktop

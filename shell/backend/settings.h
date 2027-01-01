@@ -96,6 +96,13 @@ class ShellSettings : public QObject
     Q_PROPERTY(bool reduceMotion READ reduceMotion WRITE setReduceMotion NOTIFY changed)
     // Auto-play animated images: Quick Look and Preview read the key themselves (apps/common/animation.h); not while reduceMotion is on
     Q_PROPERTY(bool autoPlayImages READ autoPlayImages WRITE setAutoPlayImages NOTIFY changed)
+    // VoiceOver (Orca), Read & Speak (speech-dispatcher): the shell runs both (speech.h)
+    Q_PROPERTY(bool voiceOver READ voiceOver WRITE setVoiceOver NOTIFY changed)
+    Q_PROPERTY(bool speakSelection READ speakSelection WRITE setSpeakSelection NOTIFY changed)
+    Q_PROPERTY(int speechRate READ speechRate WRITE setSpeechRate NOTIFY changed)         // -100 to 100, 0 = the voice's own
+    // Zoom > Hover Text: the text under the pointer, large, while Command is held (hovertext.h); its size in pt
+    Q_PROPERTY(bool hoverText READ hoverText WRITE setHoverText NOTIFY changed)
+    Q_PROPERTY(int hoverTextSize READ hoverTextSize WRITE setHoverTextSize NOTIFY changed)
     Q_PROPERTY(bool reduceTransparency READ reduceTransparency WRITE setReduceTransparency NOTIFY changed)
     // No blur is drawn (glass quality Off, by choice or because the processor draws). Not a setting: the shell keeps it here for the
     // apps, whose glass would be see-through without it
@@ -274,6 +281,16 @@ public:
 
     bool reduceMotion() const;
     void setReduceMotion(bool on);
+    bool voiceOver() const;
+    void setVoiceOver(bool on);
+    bool speakSelection() const;
+    void setSpeakSelection(bool on);
+    int speechRate() const;
+    void setSpeechRate(int rate);
+    bool hoverText() const;
+    void setHoverText(bool on);
+    int hoverTextSize() const;
+    void setHoverTextSize(int pt);
     bool autoPlayImages() const;
     void setAutoPlayImages(bool on);
     bool reduceTransparency() const;

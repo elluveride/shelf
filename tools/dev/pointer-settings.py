@@ -23,7 +23,7 @@ def centre(name, role=None):
     """of the control with this accessible name, on the screen"""
     w = ui.window("org.shelf.settings", 0) or ui.window("ettings", 0) or ui.window("Display", 0)
     for _, r, n, _, b in a11y.walk(a11y.app("settings")):
-        if n.startswith(name) and b[2] > 0 and (role is None or role in r):
+        if n.startswith(name) and b[2] > 0 and (r != "label" if role is None else role in r):
             return w[0] + b[0] + b[2] / 2, w[1] + b[1] + b[3] / 2
     return None
 

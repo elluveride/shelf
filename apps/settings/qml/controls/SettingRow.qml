@@ -84,6 +84,9 @@ Item {
         opacity: row.enabled ? 1 : Tokens.settingsDisabledOpacity
         Text {
             id: labelText
+            // for Hover Text and VoiceOver; the control beside it has the same name
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
             width: parent.width
             text: row.label
             horizontalAlignment: Text.AlignLeft   // a Hebrew network name too
@@ -94,6 +97,8 @@ Item {
         }
         Text {
             visible: row.detail !== ""
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
             width: parent.width
             text: row.detail
             font: Tokens.subheadlineStyleFont

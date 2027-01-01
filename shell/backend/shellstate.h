@@ -71,6 +71,7 @@ class ShellState : public QObject
     Q_PROPERTY(QString userName READ userName CONSTANT)
 
 public:
+    void setSpeakKey(bool on);
     bool glassOff() const { return m_glassOff; }
     bool desktopRevealed() const { return m_desktopRevealed; }
     Q_INVOKABLE void setDesktopRevealed(bool on);
@@ -222,6 +223,8 @@ public Q_SLOTS:
     Q_SCRIPTABLE void OpenMenuAt(int index) { Q_EMIT menuAtRequested(index); }  // 0 = Apple menu (tests, keyboard Ctrl+F2)
 
 Q_SIGNALS:
+    void voiceOverKey();   // Cmd+F5
+    void speakKey();       // Opt+Esc, only while Read & Speak is on
     void glassOffChanged();
     void desktopRevealedChanged();
     void controlCenterEditRequested();
@@ -283,6 +286,8 @@ private:
     bool m_keydAppsMissing = false;
     int m_keydAppsErrors = 0;
     bool m_desktopRevealed = false;
+    class QAction *m_speakKey = nullptr;
+    bool m_speakKeyOn = false;
     void registerShortcuts();
     bool m_menuFocus = false;
     bool m_spotlight = false;

@@ -55,6 +55,7 @@ public:
     QString scrollZoom() const;
     Q_INVOKABLE void setScrollZoom(const QString &modifier);
     Q_INVOKABLE void setKdeReduceMotion(bool on);
+    Q_INVOKABLE void playVoiceSample(const QString &text, int rate);   // speech-dispatcher's spd-say
 
 Q_SIGNALS:
     void changed();

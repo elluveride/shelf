@@ -40,6 +40,8 @@
 #include "backend/controldetails.h"
 #include "backend/displaylink.h"
 #include "backend/displaywake.h"
+#include "backend/hovertext.h"
+#include "backend/speech.h"
 #include "backend/lockfeed.h"
 #include "backend/loginlog.h"
 #include "backend/userswitch.h"
@@ -953,6 +955,39 @@ int main(int argc, char *argv[])
             QTimer::singleShot(0, notes, [notes, id] { notes->pauseTimeout(id, true); });   // its timer starts after this signal
             QTimer::singleShot(DisplayWake::kHoldMs, notes, [notes, id] { notes->pauseTimeout(id, false); });
         });
+    }
+    // Settings > Accessibility: VoiceOver and Read & Speak (speech.h), Hover Text (hovertext.h)
+    if (!p.isSet(grab)) {
+        auto *settings = ShellSettings::create(nullptr, nullptr);
+        auto *speech = new Speech(&ClipboardHistory::selectedText, &app);
+        const auto pane = [](const QString &id) { Launch::detached(u"shelf-settings"_s, {u"--pane"_s, id}); };
+        QObject::connect(speech, &Speech::missing, settings, [settings, pane](const QString &what) {
+            const bool reader = what == u"orca";
+            if (reader)
+                settings->setVoiceOver(false);
+            pane(reader ? u"accessibility/voiceover"_s : u"accessibility/speak"_s);   // it says what is missing and installs it
+        });
+        QObject::connect(speech, &Speech::gaveUp, settings, [settings] {
+            settings->setVoiceOver(false);
+            Alerts::instance()->message(QCoreApplication::translate("Speech", "VoiceOver couldn\u2019t be started."),
+                                        QCoreApplication::translate("Speech", "Orca, the screen reader, quit at once. In Terminal, orca says why."), u"org.shelf.settings"_s);
+        });
+        QObject::connect(state, &ShellState::voiceOverKey, settings, [settings] { settings->setVoiceOver(!settings->voiceOver()); });
+        QObject::connect(state, &ShellState::speakKey, speech, [settings, speech] { speech->speakSelection(settings->speechRate()); });
+        const auto follow = [settings, speech, state, reader = false]() mutable {
+            if (settings->voiceOver() != reader) {
+                reader = settings->voiceOver();
+                if (reader)
+                    Accessibles::publish(u"IsEnabled"_s, true);
+                Accessibles::publish(u"ScreenReaderEnabled"_s, reader);
+                speech->setReader(reader);
+            }
+            state->setSpeakKey(settings->speakSelection());
+            HoverText::create(nullptr, nullptr)->setOn(settings->hoverText());
+        };
+        auto *follower = new QObject(&app);
+        QObject::connect(settings, &ShellSettings::changed, follower, follow);
+        Startup::later(follower, "accessibility", [settings] { Q_EMIT settings->changed(); });
     }
     // Disk almost full, low battery, something new that starts by itself (systemnotices.h): after the first frames
     if (auto *notes = engine.singletonInstance<NotificationsModel *>(u"ShelfShell"_s, u"NotificationsModel"_s); notes && !p.isSet(grab)) {

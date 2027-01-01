@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stand-in for speech-dispatcher's spd-say: writes down what it is told, makes no sound
+echo "spd-say $*" >> "$HOME/speech.log"
+case "$1" in --pipe-mode) cat >> "$HOME/speech.log"; exec sleep 20;; esac

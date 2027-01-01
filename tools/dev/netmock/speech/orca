@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stand-in for Orca (settings-rows.py speech): says in $HOME/speech.log that it runs, and when it ends
+echo "orca $*" >> "$HOME/speech.log"
+trap 'echo "orca end" >> "$HOME/speech.log"; exit 0' TERM INT
+while :; do sleep 0.1; done

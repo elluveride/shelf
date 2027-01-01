@@ -67,6 +67,7 @@ qt_add_qml_module(shelf-shell
         backend/wallpaperprovider.h backend/wallpaperprovider.cpp
         backend/livewallpaper.h backend/livewallpaper.cpp
         backend/displaywake.h backend/displaywake.cpp backend/displaylink.h backend/displaylink.cpp
+        backend/speech.h backend/speech.cpp backend/hovertext.h backend/hovertext.cpp
         backend/minuteclock.h backend/minuteclock.cpp
         backend/nightlight.h backend/nightlight.cpp backend/screenshare.h backend/screenshare.cpp backend/nightuntil.h
         backend/wakewatch.h backend/sleepreport.h
@@ -106,6 +107,7 @@ qt_add_qml_module(shelf-shell
         screenshot/RegionSelector.qml screenshot/Thumbnail.qml
         session/SessionDialog.qml session/ShellAlert.qml session/ForceQuit.qml
         about/AboutPanel.qml
+        accessibility/HoverTextPanel.qml
         music/MusicApp.qml music/MiniPlayer.qml
 )
 # --demo Weather data (a recorded Open-Meteo response; WeatherService::useDemoData)
@@ -347,6 +349,12 @@ if(BUILD_TESTING)
     set_target_properties(tst_settings PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_settings PRIVATE Qt6::Test Qt6::Qml)
     add_test(NAME shell-settings COMMAND tst_settings)
+    # stand-ins for orca and spd-say: no sound
+    add_executable(tst_speech tests/tst_speech.cpp backend/speech.h backend/speech.cpp)
+    target_include_directories(tst_speech PRIVATE backend)
+    set_target_properties(tst_speech PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_speech PRIVATE Qt6::Test Qt6::DBus)
+    add_test(NAME shell-speech COMMAND tst_speech)
     add_executable(tst_docklayout tests/tst_docklayout.cpp backend/docklayout.cpp)
     target_include_directories(tst_docklayout PRIVATE backend)
     set_target_properties(tst_docklayout PROPERTIES AUTOMOC ON)

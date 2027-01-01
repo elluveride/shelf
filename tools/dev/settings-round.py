@@ -42,7 +42,7 @@ def find(text, role=None, wait=5):
     while True:
         a = a11y.app("ettings", 1)
         for _, r, n, _, box in a11y.walk(a) if a else []:
-            if (n == text or n.endswith(", " + text) or (text.endswith("*") and n.startswith(text[:-1]))) and role in (None, r) and box[0] > 100 and box[2] > 0:
+            if (n == text or n.endswith(", " + text) or (text.endswith("*") and n.startswith(text[:-1]))) and (r != "label" if role is None else r == role) and box[0] > 100 and box[2] > 0:
                 if box == last:   # it stands still: a list being searched moves its rows
                     return box
                 last = box

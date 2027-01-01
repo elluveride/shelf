@@ -198,6 +198,14 @@ private Q_SLOTS:
         QVERIFY(!s.reduceMotion() && !s.reduceTransparency() && !s.increaseContrast() && !s.differentiateWithoutColor());
         QVERIFY(!s.solidSurfaces());
         QVERIFY(s.autoPlayImages());
+        QVERIFY(!s.voiceOver() && !s.speakSelection() && !s.hoverText());
+        s.setSpeechRate(500);
+        s.setHoverTextSize(3);
+        {
+            ShellSettings same(f, nullptr);
+            QCOMPARE(same.speechRate(), 100);
+            QCOMPARE(same.hoverTextSize(), 20);
+        }
         s.setAutoPlayImages(false);
         QVERIFY(!ShellSettings(f, nullptr).autoPlayImages());
         s.setFlatGlass(true);

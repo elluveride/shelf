@@ -42,6 +42,8 @@ var subpanes = {
     "wallpaper/clock": { title: "Clock Appearance", file: "ClockAppearancePane.qml", parent: "wallpaper" },
     "accessibility/display": { title: "Display", file: "AccessibilityDisplayPane.qml", parent: "accessibility" },
     "accessibility/motion": { title: "Motion", file: "AccessibilityMotionPane.qml", parent: "accessibility" },
+    "accessibility/voiceover": { title: "VoiceOver", file: "VoiceOverPane.qml", parent: "accessibility" },
+    "accessibility/speak": { title: "Read & Speak", file: "SpeakPane.qml", parent: "accessibility" },
     "accessibility/zoom": { title: "Zoom", file: "AccessibilityZoomPane.qml", parent: "accessibility" },
     "focus/dnd": { title: "Do Not Disturb", file: "FocusDndPane.qml", parent: "focus" },
     "privacy/location": { title: "Location Services", file: "PrivacyListPane.qml", parent: "privacy" },

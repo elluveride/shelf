@@ -518,6 +518,16 @@ void ShellSettings::setScreenSaverVariant(const QString &v)
 // ---------------------------------------------------------------- Accessibility, Focus, Menu Bar, Spotlight
 bool ShellSettings::reduceMotion() const { return m_s.value(QStringLiteral("Accessibility/reduceMotion"), false).toBool(); }
 void ShellSettings::setReduceMotion(bool on) { put(QStringLiteral("Accessibility/reduceMotion"), on); }
+bool ShellSettings::voiceOver() const { return m_s.value(QStringLiteral("Accessibility/voiceOver"), false).toBool(); }
+void ShellSettings::setVoiceOver(bool on) { put(QStringLiteral("Accessibility/voiceOver"), on); }
+bool ShellSettings::speakSelection() const { return m_s.value(QStringLiteral("Accessibility/speakSelection"), false).toBool(); }
+void ShellSettings::setSpeakSelection(bool on) { put(QStringLiteral("Accessibility/speakSelection"), on); }
+int ShellSettings::speechRate() const { return std::clamp(m_s.value(QStringLiteral("Accessibility/speechRate"), 0).toInt(), -100, 100); }
+void ShellSettings::setSpeechRate(int rate) { put(QStringLiteral("Accessibility/speechRate"), std::clamp(rate, -100, 100)); }
+bool ShellSettings::hoverText() const { return m_s.value(QStringLiteral("Accessibility/hoverText"), false).toBool(); }
+void ShellSettings::setHoverText(bool on) { put(QStringLiteral("Accessibility/hoverText"), on); }
+int ShellSettings::hoverTextSize() const { return std::clamp(m_s.value(QStringLiteral("Accessibility/hoverTextSize"), 32).toInt(), 20, 96); }
+void ShellSettings::setHoverTextSize(int pt) { put(QStringLiteral("Accessibility/hoverTextSize"), std::clamp(pt, 20, 96)); }
 bool ShellSettings::autoPlayImages() const { return m_s.value(QStringLiteral("Accessibility/autoPlayImages"), true).toBool(); }
 void ShellSettings::setAutoPlayImages(bool on) { put(QStringLiteral("Accessibility/autoPlayImages"), on); }
 bool ShellSettings::reduceTransparency() const { return m_s.value(QStringLiteral("Accessibility/reduceTransparency"), false).toBool(); }

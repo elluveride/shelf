@@ -32,6 +32,7 @@
 #include "unlockanimation.h"
 #include "areawatch.h"
 #include "csdshadow.h"
+#include "hovertext.h"
 #include "hungwatch.h"
 #include "resizekeys.h"
 
@@ -1151,6 +1152,7 @@ GlassDBus::GlassDBus(ShelfGlassEffect *effect)
     , m_tileMenu(new TileMenu(this, this))
     , m_areas(new AreaWatch(this, this))
     , m_hung(new HungWatch(this))
+    , m_hover(new HoverText(this, this))
     , m_resize(new ResizeKeys(this))
 {
     connect(m_reveal, &DesktopReveal::revealedChanged, this, &GlassDBus::DesktopRevealedChanged);
@@ -1169,6 +1171,8 @@ GlassDBus::GlassDBus(ShelfGlassEffect *effect)
             m_areas->clear();
         if (service == m_hungClient)
             m_hung->watchAll(false);
+        if (service == m_hoverClient)
+            m_hover->setOn(false);
         m_effect->clearSurfaceMotion();
     });
 }
@@ -1233,6 +1237,16 @@ void GlassDBus::WatchHung(bool on)
             m_motionClients->addWatchedService(m_hungClient);
     }
     m_hung->watchAll(on);
+}
+
+void GlassDBus::SetHoverText(bool on)
+{
+    if (calledFromDBus()) {
+        m_hoverClient = message().service();
+        if (!m_motionClients->watchedServices().contains(m_hoverClient))
+            m_motionClients->addWatchedService(m_hoverClient);
+    }
+    m_hover->setOn(on);
 }
 
 void GlassDBus::SetDark(bool dark)
