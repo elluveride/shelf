@@ -147,7 +147,7 @@ void CellDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option, 
     if (size.width() > text.width() + 1)
         painter->drawText(text, (right ? Qt::AlignRight : Qt::AlignLeft) | Qt::AlignVCenter, painter->fontMetrics().elidedText(s, Qt::ElideRight, int(text.width()) + 1));
     else
-        painter->drawStaticText(QPointF(right ? text.right() - size.width() : text.left(), text.top() + (text.height() - size.height()) / 2), *laid);
+        painter->drawStaticText(QPointF(right ? text.right() - size.width() : text.left(), text.top() + (text.height() - size.height()) / 2 + 0.5), *laid);
 }
 
 QSize CellDelegate::sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const
