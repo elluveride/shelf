@@ -157,6 +157,8 @@ class ShellSettings : public QObject
     Q_PROPERTY(QString notificationPreviews READ notificationPreviews WRITE setNotificationPreviews NOTIFY changed)
     // "Show Notifications: when screen is locked" (lockfeed.h); "unlocked" previews show only the app there
     Q_PROPERTY(bool notificationsWhenLocked READ notificationsWhenLocked WRITE setNotificationsWhenLocked NOTIFY changed)
+    // "when display is sleeping" (displaywake.h); off: it stays dark, they wait in Notification Center
+    Q_PROPERTY(bool notificationsWhenAsleep READ notificationsWhenAsleep WRITE setNotificationsWhenAsleep NOTIFY changed)
     // "when mirroring or sharing the display" (screenshare.h). On, unlike a Mac's: nobody has asked for less yet
     Q_PROPERTY(bool notificationsWhenSharing READ notificationsWhenSharing WRITE setNotificationsWhenSharing NOTIFY changed)
     // The service behind Music (musicservice.h): youtube, spotify, apple or none. Without the key: YouTube Music, what everybody had
@@ -365,6 +367,8 @@ public:
     QString notificationPreviews() const;
     void setNotificationPreviews(const QString &mode);
     bool notificationsWhenLocked() const;
+    bool notificationsWhenAsleep() const;
+    void setNotificationsWhenAsleep(bool on);
     bool notificationsWhenSharing() const;
     void setNotificationsWhenSharing(bool on);
     void setNotificationsWhenLocked(bool on);

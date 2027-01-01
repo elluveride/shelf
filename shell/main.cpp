@@ -38,6 +38,8 @@
 #include "backend/alerts.h"
 #include "backend/cclayout.h"
 #include "backend/controldetails.h"
+#include "backend/displaylink.h"
+#include "backend/displaywake.h"
 #include "backend/lockfeed.h"
 #include "backend/loginlog.h"
 #include "backend/userswitch.h"
@@ -933,6 +935,23 @@ int main(int argc, char *argv[])
             apps->reload();
             media->serviceChanged();
             link->setPaths(MusicLink::defaultPaths());
+        });
+    }
+    // Settings > Notifications > when display is sleeping (displaywake.h)
+    if (auto *notes = engine.singletonInstance<NotificationsModel *>(u"ShelfShell"_s, u"NotificationsModel"_s); notes && !p.isSet(grab)) {
+        auto *settings = ShellSettings::create(nullptr, nullptr);
+        auto *wake = new DisplayWake([settings, lockFeed] {
+            return settings->notificationsWhenAsleep() && (!(lockFeed && lockFeed->locked()) || settings->notificationsWhenLocked());
+        }, &app);
+        auto *display = new DisplayLink(wake);
+        QObject::connect(display, &DisplayLink::asleepChanged, wake, &DisplayWake::setAsleep);
+        QObject::connect(display, &DisplayLink::used, wake, &DisplayWake::setUsed);
+        QObject::connect(wake, &DisplayWake::light, display, &DisplayLink::light);
+        QObject::connect(wake, &DisplayWake::dark, display, &DisplayLink::dark);
+        QObject::connect(notes, &NotificationsModel::arrived, wake, &DisplayWake::arrived);
+        QObject::connect(wake, &DisplayWake::lateBanner, notes, [notes](uint id) {
+            QTimer::singleShot(0, notes, [notes, id] { notes->pauseTimeout(id, true); });   // its timer starts after this signal
+            QTimer::singleShot(DisplayWake::kHoldMs, notes, [notes, id] { notes->pauseTimeout(id, false); });
         });
     }
     // Disk almost full, low battery, something new that starts by itself (systemnotices.h): after the first frames

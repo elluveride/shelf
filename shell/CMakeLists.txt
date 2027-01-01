@@ -66,6 +66,7 @@ qt_add_qml_module(shelf-shell
         backend/sharedfonts.h backend/sharedfonts.cpp backend/glcontexts.h backend/glcontexts.cpp
         backend/wallpaperprovider.h backend/wallpaperprovider.cpp
         backend/livewallpaper.h backend/livewallpaper.cpp
+        backend/displaywake.h backend/displaywake.cpp backend/displaylink.h backend/displaylink.cpp
         backend/minuteclock.h backend/minuteclock.cpp
         backend/nightlight.h backend/nightlight.cpp backend/screenshare.h backend/screenshare.cpp backend/nightuntil.h
         backend/wakewatch.h backend/sleepreport.h
@@ -124,8 +125,9 @@ target_link_options(shelf-shell PRIVATE LINKER:--export-dynamic-symbol=FT_New_Fa
 enable_language(C)   # wayland-scanner's private-code is C
 find_package(Qt6 REQUIRED COMPONENTS WaylandClient WaylandClientPrivate)
 find_package(PlasmaWaylandProtocols REQUIRED)
+pkg_get_variable(WAYLAND_PROTOCOLS_DIR wayland-protocols pkgdatadir)
 qt6_generate_wayland_protocol_client_sources(shelf-shell
-    FILES ${PLASMA_WAYLAND_PROTOCOLS_DIR}/plasma-window-management.xml ${PLASMA_WAYLAND_PROTOCOLS_DIR}/fake-input.xml)
+    FILES ${WAYLAND_PROTOCOLS_DIR}/staging/ext-idle-notify/ext-idle-notify-v1.xml ${PLASMA_WAYLAND_PROTOCOLS_DIR}/plasma-window-management.xml ${PLASMA_WAYLAND_PROTOCOLS_DIR}/fake-input.xml)
 find_package(KF6GlobalAccel REQUIRED)
 find_package(KF6WindowSystem REQUIRED)
 find_package(KF6Screen REQUIRED)
@@ -133,7 +135,7 @@ find_package(KF6Config REQUIRED)   # ksmserverrc: the session alert's "Reopen wi
 find_package(Qt6 REQUIRED COMPONENTS Network)
 target_include_directories(shelf-shell PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/backend ${CMAKE_SOURCE_DIR}/shelfkit/src ${CMAKE_SOURCE_DIR}/apps/common)
 target_link_libraries(shelf-shell PRIVATE Qt6::Quick Qt6::Qml Qt6::DBus Qt6::Network LayerShellQt::Interface shelfkit Qt6::WaylandClient Qt6::WaylandClientPrivate
-                      KF6::GlobalAccel KF6::WindowSystem KF6::Screen KF6::ConfigCore)
+                      KF6::GlobalAccel KF6::WindowSystem KF6::Screen KF6::ScreenDpms KF6::ConfigCore)
 target_compile_definitions(shelf-shell PRIVATE SHELF_VERSION="${PROJECT_VERSION}" SHELF_ABOUT_SHADOW)
 # libshelfkit exports PROTECTED symbols (Qt reduce-relocations); consumers must not use direct extern access
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
@@ -355,7 +357,7 @@ if(BUILD_TESTING)
     set_target_properties(tst_windoworder PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_windoworder PRIVATE Qt6::Test)
     add_test(NAME shell-windoworder COMMAND tst_windoworder)
-    add_executable(tst_notifications tests/tst_notifications.cpp backend/notifications.cpp backend/settings.cpp backend/screenshare.h backend/screenshare.cpp)
+    add_executable(tst_notifications tests/tst_notifications.cpp backend/displaywake.h backend/displaywake.cpp backend/notifications.cpp backend/settings.cpp backend/screenshare.h backend/screenshare.cpp)
     target_include_directories(tst_notifications PRIVATE backend)
     set_target_properties(tst_notifications PROPERTIES AUTOMOC ON)
     target_link_libraries(tst_notifications PRIVATE PkgConfig::SOUNDS Qt6::Test Qt6::Qml Qt6::Gui Qt6::DBus)

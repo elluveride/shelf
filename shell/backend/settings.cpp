@@ -979,6 +979,8 @@ void ShellSettings::setNotificationsWhenLocked(bool on)
     put(QStringLiteral("Notifications/whenLocked"), on);
 }
 
+bool ShellSettings::notificationsWhenAsleep() const { return m_s.value(QStringLiteral("Notifications/whenAsleep"), false).toBool(); }
+void ShellSettings::setNotificationsWhenAsleep(bool on) { put(QStringLiteral("Notifications/whenAsleep"), on); }
 bool ShellSettings::notificationsWhenSharing() const { return m_s.value(QStringLiteral("Notifications/whenSharing"), true).toBool(); }
 void ShellSettings::setNotificationsWhenSharing(bool on) { put(QStringLiteral("Notifications/whenSharing"), on); }
 
