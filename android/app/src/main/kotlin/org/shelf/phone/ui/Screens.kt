@@ -247,11 +247,12 @@ private fun PairGlass(pairer: Pairer, behind: Backdrop) {
         if (camera) {
             BackHandler { camera = false }
             val seen = rememberBackdrop()
-            val code = remember { CodeReader { camera = false; pairer.scan(it) } }
+            var foreign by remember { mutableStateOf(false) }
+            val code = remember { CodeReader({ foreign = true }) { camera = false; pairer.scan(it) } }
             val analysis = remember { code.use() }
             CameraView(Modifier.fillMaxSize().backdrop(seen, Color.Black), more = listOf(analysis)) { camera = false; noCamera = true; digits = true }
             Box(Modifier.align(Alignment.Center).size(260.dp).border(3.dp, Color.White.copy(alpha = 0.9f), RoundedCornerShape(36.dp)))
-            GlassWord("Point the camera at the code on your PC", seen, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(16.dp))
+            GlassWord(if (foreign) "This isn't a code from Shelf" else "Point the camera at the code on your PC", seen, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(16.dp))
             GlassDisc(Symbol.Close, "Close", seen, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(28.dp), size = 60) { camera = false }
         }
         val step = pairer.step
