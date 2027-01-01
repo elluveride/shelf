@@ -24,13 +24,13 @@ install(FILES xdg/kded6rc xdg/powerdevil.notifyrc DESTINATION ${KDE_INSTALL_SYSC
 install(FILES shelf.desktop shelf-safe.desktop DESTINATION ${KDE_INSTALL_DATADIR}/wayland-sessions)
 # when Shelf couldn't start: the login screen says so, and the next desktop does
 install(FILES shelf-session.tmpfiles DESTINATION ${KDE_INSTALL_LIBDIR}/tmpfiles.d RENAME shelf-session.conf)
-install(PROGRAMS shelf-start-report shelf-link-check DESTINATION ${KDE_INSTALL_LIBDIR}/shelf)
+install(PROGRAMS shelf-start-report shelf-link-check shelf-kwin-rescue DESTINATION ${KDE_INSTALL_LIBDIR}/shelf)
 install(FILES org.shelf.startreport.desktop DESTINATION ${KDE_INSTALL_AUTOSTARTDIR})
 # Portal routing for Shelf logins only (/etc/xdg/shelf is on XDG_CONFIG_DIRS in startshelf alone): dialogs go to
 # xdg-desktop-portal-shelf (portal/), the rest to the kde backend. See the file's header.
 install(FILES xdg-desktop-portal/kde-portals.conf DESTINATION ${KDE_INSTALL_SYSCONFDIR}/xdg/shelf/xdg-desktop-portal)
 install(FILES systemd/shelf-shell.service systemd/shelf-shell-again.service systemd/shelf-agent.service systemd/shelf-session-cleanup.service
-              systemd/shelf-kwin-gone.service systemd/shelf-link-check.service systemd/shelf-polkit-agent.service systemd/shelf-polkit-fallback.service systemd/shelf-net-agent.service
+              systemd/shelf-kwin-gone.service systemd/shelf-link-check.service systemd/shelf-kwin-rescue.service systemd/shelf-polkit-agent.service systemd/shelf-polkit-fallback.service systemd/shelf-net-agent.service
         DESTINATION ${KDE_INSTALL_SYSTEMDUSERUNITDIR})
 # Enable the shell and the env cleanup for every user, as packages do (WantedBy alone does nothing until enabled;
 # all units are gated on SHELF_SESSION=1, so Plasma/Hyprland sessions skip them). shelf-agent (Jarvis) idles until asked;

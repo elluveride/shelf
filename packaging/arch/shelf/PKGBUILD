@@ -118,6 +118,7 @@ package_shelf-session() {
   _install_component
   _take /usr/lib/shelf/login-displays
   _take /usr/share/wayland-sessions/shelf-safe.desktop /usr/lib/tmpfiles.d/shelf-session.conf /usr/lib/shelf/shelf-start-report /etc/xdg/autostart/org.shelf.startreport.desktop
+  _take /usr/lib/shelf/shelf-kwin-rescue /usr/lib/systemd/user/shelf-kwin-rescue.service
   _take /usr/lib/shelf/shelf-link-check /usr/lib/systemd/user/shelf-link-check.service /usr/lib/systemd/user/plasma-workspace.target.wants/shelf-link-check.service
   _take /usr/share/shelf/sleep   # settings for sleep, not active (docs/sleep.md)
   _take /usr/bin/startshelf /usr/bin/shelf-firstrun /usr/share/wayland-sessions/shelf.desktop /usr/lib/sddm \

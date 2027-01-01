@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+"""Brings the desktop back when KWin hangs after the graphics driver took its channel away (docs/hardware.md).
+
+The kernel then writes "kwin_wayland[PID]: channel N killed!" and Mesa, inside KWin, "VK_ERROR_DEVICE_LOST". KWin sometimes goes on,
+and sometimes stands still for ever, which its wrapper doesn't notice: it only starts a KWin again that has ended. This waits for
+one of the two lines about this session's own KWin, lets it try for a few seconds, and asks it something. Without an answer, twice,
+it ends KWin, and the wrapper starts a new one. At most three times in ten minutes.
+
+It can't see a KWin that answers but draws nothing any more.
+
+Off: systemctl --user mask --now shelf-kwin-rescue.service
+"""
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+
+UNIT = "plasma-kwin_wayland.service"
+KERNEL = re.compile(r"nouveau [0-9a-f:.]+: kwin_wayland\[(\d+)\]: channel \d+ killed!")
+MESA = re.compile(r"MESA: error: .*(VK_ERROR_DEVICE_LOST|DEVICE LOST)")
+GRACE = 3        # seconds KWin gets to recover by itself
+PATIENCE = 3     # seconds for an answer
+ASKS = 2
+MOST, WINDOW = 3, 600
+
+
+def blamed(entry, uid):
+    """the pid of the kwin_wayland that lost its channel according to this line of the journal, or None. Fields with _ in front come
+    from the journal itself, so no program can claim to be another."""
+    text = entry.get("MESSAGE")
+    if not isinstance(text, str):   # a list of bytes: not text
+        return None
+    if entry.get("_TRANSPORT") == "kernel":
+        m = KERNEL.fullmatch(text.strip())
+        return int(m[1]) if m else None
+    # Mesa writes to KWin's stderr. What KWin logs itself, window titles and all, comes another way ("journal")
+    if entry.get("_TRANSPORT") == "stdout" and entry.get("_COMM") == "kwin_wayland" and entry.get("_UID") == str(uid) and MESA.match(text):
+        return int(entry["_PID"])
+    return None
+
+
+class System:
+    def run(self, *cmd, timeout=10):
+        """(exit code, output and errors); None as the code when it took too long or isn't there"""
+        try:
+            p = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout)
+            return p.returncode, (p.stdout + p.stderr).strip()
+        except (OSError, subprocess.TimeoutExpired):
+            return None, ""
+
+    now = staticmethod(time.monotonic)
+    sleep = staticmethod(time.sleep)
+
+    def children(self, parent, name):
+        found = []
+        for d in os.listdir("/proc"):
+            if d.isdigit():
+                try:
+                    with open(f"/proc/{d}/stat") as f:
+                        stat = f.read()
+                except OSError:
+                    continue
+                comm, rest = stat[stat.index("(") + 1:stat.rindex(")")], stat[stat.rindex(")") + 2:].split()
+                if comm == name and int(rest[1]) == parent and rest[0] != "Z":
+                    found.append(int(d))
+        return found
+
+    def kwin(self):
+        """this session's KWin: the one child of its own wrapper. A nested one has another parent"""
+        code, pid = self.run("systemctl", "--user", "show", "-P", "MainPID", UNIT)
+        found = self.children(int(pid), "kwin_wayland") if code == 0 and pid.isdigit() and pid != "0" else []
+        return found[0] if len(found) == 1 else None
+
+    def silent(self, pid):
+        """True only if this KWin owns its name on the bus and lets a question run out of time. Not Peer.Ping: Qt answers that from a
+        thread of its own, also while KWin hangs"""
+        code, owner = self.run("busctl", "--user", "call", "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                               "GetConnectionUnixProcessID", "s", "org.kde.KWin")
+        if code != 0 or owner != f"u {pid}":
+            return False
+        code, said = self.run("busctl", "--user", "--auto-start=no", f"--timeout={PATIENCE}", "call", "org.kde.KWin", "/KWin", "org.kde.KWin",
+                              "activeOutputName", timeout=PATIENCE + 2)
+        return code is None or (code != 0 and "timed out" in said)
+
+    def keep_locked(self, pid):
+        """A new KWin locks at once if logind says that the session is locked. True if that is in order"""
+        if not self.children(pid, "kscreenlocker_g"):   # the lock screen; the kernel keeps 15 letters of a name
+            return True
+        _, session = self.run("loginctl", "show-user", str(os.getuid()), "-P", "Display")
+        for attempt in range(2):
+            if session and self.run("loginctl", "show-session", session, "-P", "LockedHint") == (0, "yes"):
+                return True
+            _, path = self.run("busctl", "--system", "call", "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager",
+                               "GetSession", "s", session)
+            self.run("busctl", "--system", "call", "org.freedesktop.login1", path.removeprefix("o ").strip('"'), "org.freedesktop.login1.Session",
+                     "SetLockedHint", "b", "true")
+        return False
+
+    def end(self, pid):
+        """SIGKILL: after SIGTERM KWin would end in order, and the session with it. False if it isn't this session's KWin any more"""
+        try:
+            fd = os.pidfd_open(pid)   # stays this process, whatever happens meanwhile
+        except OSError:
+            return False
+        try:
+            if self.kwin() != pid:
+                return False
+            signal.pidfd_send_signal(fd, signal.SIGKILL)
+            return True
+        except OSError:
+            return False
+        finally:
+            os.close(fd)
+
+    def _file(self):
+        return os.path.join(os.environ["XDG_RUNTIME_DIR"], "shelf-kwin-rescue")
+
+    def ended(self):
+        try:
+            with open(self._file()) as f:
+                return [float(x) for x in f.read().split()]
+        except (OSError, ValueError):
+            return []
+
+    def remember(self, times):
+        with open(self._file(), "w") as f:
+            f.write(" ".join(map(str, times)))
+
+    def tell(self, title, text):
+        self.run("notify-send", "-a", "System Settings", "-i", "video-display", title, text)
+
+    def shell_ready(self):
+        code, _ = self.run("busctl", "--user", "--auto-start=no", "--timeout=2", "call", "org.freedesktop.Notifications", "/org/freedesktop/Notifications",
+                           "org.freedesktop.Notifications", "GetServerInformation")
+        return code == 0
+
+
+def look(system, pid, say=print):
+    """a line has blamed `pid`. Returns what came of it, in a word"""
+    if system.kwin() != pid:
+        return "other"
+    system.sleep(GRACE)
+    for _ in range(ASKS):
+        if system.kwin() != pid:
+            return "gone"
+        if not system.silent(pid):
+            say(f"KWin ({pid}) lost its graphics channel and still answers")
+            return "answers"
+    now = system.now()
+    times = [t for t in system.ended() if now - WINDOW < t <= now]
+    if len(times) >= MOST:
+        say(f"KWin ({pid}) hangs, for the fourth time in ten minutes: left alone")
+        return "too often"
+    if not system.keep_locked(pid):
+        say(f"KWin ({pid}) hangs, but the new one wouldn't know that the screen is locked: left alone")
+        return "locked"
+    if not system.end(pid):
+        return "gone"
+    system.remember(times + [now])
+    say(f"KWin ({pid}) lost its graphics channel and gave no answer: ended, its wrapper starts a new one")
+    ready = 0
+    for _ in range(60):
+        system.sleep(1)
+        ready = ready + 1 if system.kwin() not in (None, pid) and system.shell_ready() else 0
+        if ready == 4:   # the shell starts anew as well: not the old one's last words
+            system.tell("The desktop was restarted", "The graphics driver stopped it, and the screen was frozen. Some apps may have closed.")
+            return "restarted"
+    say("the desktop isn't back after a minute")
+    return "ended"
+
+
+def main():
+    system, uid = System(), os.getuid()
+    log = subprocess.Popen(["journalctl", "-f", "-n", "0", "-q", "-o", "json", "--grep", "channel [0-9]+ killed!|DEVICE.LOST", "_TRANSPORT=kernel", "+",
+                            f"_UID={uid}", "_COMM=kwin_wayland"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True)
+    looked = 0
+    for line in log.stdout:
+        try:
+            entry = json.loads(line)
+            pid = blamed(entry, uid)
+            if pid and int(entry["__REALTIME_TIMESTAMP"]) / 1e6 >= looked:   # one look for all lines that came before it
+                look(system, pid, lambda text: print(text, flush=True))
+                looked = time.time() - GRACE if system.kwin() == pid else time.time()
+        except (ValueError, KeyError):
+            continue
+    return 1   # the journal's reader is gone: systemd starts this again
+
+
+if __name__ == "__main__":
+    sys.exit(main())
