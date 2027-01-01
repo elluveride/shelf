@@ -1,0 +1,15 @@
+[Unit]
+Description=Ends a KWin that hangs after a graphics fault, so that a new one starts
+PartOf=graphical-session.target
+After=plasma-kwin_wayland.service
+ConditionEnvironment=SHELF_SESSION=1
+
+[Service]
+ExecStart=/usr/lib/shelf/shelf-kwin-rescue
+Restart=on-failure
+RestartSec=5
+Slice=session.slice
+TimeoutStopSec=5sec
+
+[Install]
+WantedBy=plasma-workspace.target
