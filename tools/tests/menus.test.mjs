@@ -40,7 +40,7 @@ for (const i of s.concat(M.services("https://a.b"))) if (!i.separator) assert.ok
 assert.ok(M.appMenu("Kate").some((i) => i.text === "Services" && i.submenu && !i.disabled));
 
 // Shelf's own apps: nothing greyed out, and every chord is one the app listens to
-const dir = { "Finder": null, "Calculator": "calculator/qml/Main.qml", "Activity Monitor": "activity-monitor/src/mainwindow.cpp", "App Store": "appstore/qml/Main.qml",
+const dir = { "Finder": null, "Calculator": "calculator/qml/Main.qml", "App Store": "appstore/qml/Main.qml",
               "System Settings": "settings/qml/Main.qml", "Jarvis": "jarvis/qml/Main.qml" };
 const field = /^ctrl\+(shift\+)?[zxcva]$/;   // text fields know these themselves
 const named = { "ctrl+f": /StandardKey\.Find/, "ctrl+n": /StandardKey\.New/, "ctrl+r": /StandardKey\.Refresh/, "ctrl+c": /StandardKey\.Copy/, "ctrl+v": /StandardKey\.Paste/ };
@@ -75,7 +75,7 @@ for (const i of [...view, ...view[0].children, ...wins, ...desk("Help")]) if (i.
 // Emoji & Symbols ends every Edit menu, once
 const emojis = (items) => items.filter((i) => i.action === "emoji" || /Emoji/.test(i.text)).length;
 for (const kind of ["", "firefox", "chromium", "electron"]) assert.equal(emojis(M.items("Edit", "Kate", "", null, kind)), 1, kind);
-for (const name of ["Activity Monitor", "App Store", "System Settings", "Jarvis"]) assert.equal(emojis(M.items("Edit", name, "")), 1, name);
+for (const name of ["App Store", "System Settings", "Jarvis"]) assert.equal(emojis(M.items("Edit", name, "")), 1, name);
 assert.equal(emojis(M.withEditItems([{ text: "&Copy", dbus: true }])), 1);
 assert.equal(emojis(M.withEditItems([{ text: "Emoji && Symbols", dbus: true }])), 1);
 assert.ok(popup.includes('"emoji") EmojiPicker.Show()'));

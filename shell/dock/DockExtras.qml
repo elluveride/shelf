@@ -19,6 +19,7 @@ Item {
         return p.allow && p.badges
     }
     readonly property string badge: count !== "" && ShellSettings.notificationApps && allowed() ? count : ""
+    readonly property string picture: isApp && LauncherEntries.revision >= 0 ? LauncherEntries.picture(appId) : ""   // DockItem draws it
     readonly property real progress: isApp && LauncherEntries.revision >= 0 ? LauncherEntries.progress(appId) : -1
     width: size; height: size
 

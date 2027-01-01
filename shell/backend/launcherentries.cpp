@@ -4,6 +4,8 @@
 #include <QDBusMessage>
 #include <QDBusServiceWatcher>
 
+#include <QtEndian>
+
 #include <algorithm>
 
 using namespace Qt::StringLiterals;
@@ -88,4 +90,16 @@ qreal LauncherEntries::progress(const QString &appId) const
 {
     const QVariantMap s = m_entries.value(appId).state;
     return s.value(u"progress-visible"_s).toBool() ? std::clamp(s.value(u"progress"_s).toDouble(), 0.0, 1.0) : -1.0;
+}
+
+QString LauncherEntries::picture(const QString &appId) const
+{
+    // any program on the bus can send this: the size is looked at before the picture is opened
+    const QByteArray png = m_entries.value(appId).state.value(u"shelf-picture"_s).toByteArray();
+    if (png.size() < 24 || png.size() > 512 * 1024 || !png.startsWith("\x89PNG\r\n\x1a\n"))
+        return {};
+    const quint32 w = qFromBigEndian<quint32>(png.constData() + 16), h = qFromBigEndian<quint32>(png.constData() + 20);
+    if (w == 0 || w > 1024 || h != w)
+        return {};
+    return u"data:image/png;base64,"_s + QString::fromLatin1(png.toBase64());
 }
