@@ -10,4 +10,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "shelf-phone"
-include(":protocol", ":app")
+include(":protocol", ":app", ":stage")      // stage: a made-up app for tests, never installed on a real phone

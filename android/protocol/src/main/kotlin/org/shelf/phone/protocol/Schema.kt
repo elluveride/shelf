@@ -28,6 +28,9 @@ object Schema {
     /** What a phone can name in state.can */
     val abilities: Set<String> = ((spec["can"] as Map<String, Any?>)["phone"] as Map<String, String>).keys
 
+    /** Confirmations, which have a limit of their own */
+    val acks: Set<String> = (spec["acks"] as List<String>).toSet()
+
     fun limit(name: String): Int = (limits[name] as Double).toInt()
 
     /** The message; null for one nobody knows here; Bad for a broken one */

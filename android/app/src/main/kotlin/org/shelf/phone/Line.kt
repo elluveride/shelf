@@ -4,6 +4,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.util.Log
 import org.shelf.phone.protocol.Bad
 import org.shelf.phone.protocol.Frame
 import org.shelf.phone.protocol.Patience
@@ -24,6 +25,7 @@ class Line(private val hub: Hub) {
     private var wire: Wire? = null
     private var handed: Wire? = null
     private val messages = ArrayDeque<ByteArray>()
+    private val acks = ArrayDeque<ByteArray>()
     private val pictures = ArrayDeque<ByteArray>()
     private var piece: ByteArray? = null
     private val cm = hub.app.getSystemService(ConnectivityManager::class.java)
@@ -57,9 +59,9 @@ class Line(private val hub: Hub) {
     fun take(w: Wire) { synchronized(lock) { handed = w; wire?.close() }; start() }
 
     /** False without a connection, or when the PC doesn't read any more */
-    fun send(frame: ByteArray): Boolean = synchronized(lock) {
+    fun send(frame: ByteArray, ack: Boolean = false): Boolean = synchronized(lock) {
         if (wire == null || messages.size > 1000) return false
-        messages += frame
+        (if (ack) acks else messages) += frame
         lock.notifyAll()
         true
     }
@@ -114,26 +116,29 @@ class Line(private val hub: Hub) {
     }
 
     private fun talk(w: Wire) {
-        synchronized(lock) { wire = w; messages.clear(); pictures.clear(); piece = null }
+        synchronized(lock) { wire = w; messages.clear(); acks.clear(); pictures.clear(); piece = null }
         w.patience = 6 * 60000                     // the PC asks after four minutes of silence
         val writer = thread(name = "line-out") { write(w) }
         val files = thread(name = "line-files") { feed(w) }
         hub.arrived()
         val patience = Patience()
+        val acks = Patience(Schema.limit("acksPerSecond"), Schema.limit("acksBurst"))
         try {
             while (true) {
                 val f = w.read()
                 when (f.kind) {
                     Frame.JSON -> {
-                        if (!patience.one()) throw Bad("flood")
-                        Schema.check(Side.Pc, f.payload)?.let(hub::hear)
+                        val m = Schema.check(Side.Pc, f.payload)
+                        if (!(if (m != null && m.name in Schema.acks) acks else patience).one()) throw Bad("flood")
+                        m?.let(hub::hear)
                     }
                     Frame.FILE -> hub.files.piece(f.payload)
                     else -> throw Bad("kind")
                 }
             }
-        } catch (_: Exception) {
-            // closed, or something that must not come: either way this connection is over, and what was said isn't logged
+        } catch (e: Exception) {
+            // closed, or something that must not come: either way this connection is over. What was said isn't logged, only the rule it broke
+            Log.i("Shelf", "line: " + if (e is Bad) e.message else e.javaClass.simpleName)
         } finally {
             w.close()
             synchronized(lock) { wire = null; lock.notifyAll() }
@@ -156,6 +161,7 @@ class Line(private val hub: Hub) {
                 left = minOf(most, left + (now - last) / 1e9 * rate)
                 last = now
                 if (left >= 1) messages.poll()?.let { left--; return it }
+                acks.poll()?.let { return it }
                 pictures.poll()?.let { return it }
                 piece?.let {
                     if (it[4].toInt() != Frame.JSON || left >= 1) {

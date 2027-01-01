@@ -73,8 +73,8 @@ class Notes(hub: Hub) : Feature(hub, Switch.Notifications) {
     /** The newest line of a conversation, with its sender in a group */
     private fun talk(x: Bundle): String? {
         val last = Notification.MessagingStyle.Message.getMessagesFromBundleArray(x.getParcelableArray(Notification.EXTRA_MESSAGES, Parcelable::class.java)).lastOrNull() ?: return null
-        val who = last.senderPerson?.name?.toString()
-        return if (x.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION) && !who.isNullOrBlank()) "$who: ${last.text ?: ""}" else last.text?.toString()
+        val who = last.senderPerson?.name?.toString() ?: return "You: ${last.text ?: ""}"     // no sender: written on this side, by reply for example
+        return if (x.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION) && who.isNotBlank()) "$who: ${last.text ?: ""}" else last.text?.toString()
     }
 
     fun gone(key: String) { if (told.remove(key) != null) hub.say("note.gone", "key" to key) }

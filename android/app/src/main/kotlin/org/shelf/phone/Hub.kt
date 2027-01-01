@@ -201,6 +201,6 @@ class Hub(val app: Context) {
     }
 
     fun say(name: String, vararg fields: Pair<String, Any?>): Boolean = say(Message(name, mapOf(*fields)))
-    fun say(m: Message): Boolean = line.send(Schema.frame(Side.Phone, m.name, m.fields))
+    fun say(m: Message): Boolean = line.send(Schema.frame(Side.Phone, m.name, m.fields), m.name in Schema.acks)
     fun done(re: Int, why: String? = null) = say("done", "re" to re, "ok" to (why == null), "why" to why)
 }
