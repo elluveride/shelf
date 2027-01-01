@@ -836,6 +836,53 @@ private Q_SLOTS:
         QVERIFY(openFiles(1).isEmpty() || geteuid() == 0);
     }
 
+    // % GPU and GPU Time, from a made-up /proc
+    void gpuPerProcess()
+    {
+        QTemporaryDir t;
+        const auto program = [&](int pid, const QList<QByteArray> &texts) {
+            const QString dir = t.filePath(QString::number(pid));
+            QDir().mkpath(dir + u"/fd"_s);
+            QDir().mkpath(dir + u"/fdinfo"_s);
+            for (qsizetype i = 0; i < texts.size(); ++i) {
+                const QString fd = QString::number(4 + i);
+                if (!QFileInfo(dir + u"/fd/"_s + fd).isSymLink())
+                    QCOMPARE(::symlink("/dev/dri/renderD128", QFile::encodeName(dir + u"/fd/"_s + fd).constData()), 0);
+                QFile f(dir + u"/fdinfo/"_s + fd);
+                QVERIFY(f.open(QIODevice::WriteOnly));
+                f.write("pos:\t0\n" + texts[i]);
+            }
+        };
+        const auto amd = [](quint64 gfx, quint64 dec) {
+            return QByteArray("drm-client-id:\t7\ndrm-pdev:\t0000:03:00.0\ndrm-engine-gfx:\t" + QByteArray::number(gfx) + " ns\ndrm-engine-dec:\t" + QByteArray::number(dec) + " ns\n");
+        };
+        const auto xe = [](int busy, int total) {
+            return QByteArray("drm-client-id:\t3\ndrm-cycles-rcs:\t" + QByteArray::number(busy) + "\ndrm-total-cycles-rcs:\t" + QByteArray::number(total) + "\n");
+        };
+        GpuClients clients(t.path(), t.filePath(u"dev"_s), t.filePath(u"sys"_s));
+        QVERIFY(!clients.supported());   // no card at all
+        QDir().mkpath(t.filePath(u"10/fd"_s));
+        program(11, {amd(2'000'000'000, 0), amd(2'000'000'000, 0)});   // the same client, open twice
+        program(12, {xe(100, 1000)});
+        program(13, {"drm-driver:\tnouveau\n"});
+        clients.start(1000);
+        QVERIFY(!clients.read(10));
+        auto use = clients.read(11);
+        QVERIFY(use && !use->percent && use->seconds == 2.0);   // a share needs two looks
+        QVERIFY(clients.read(12) && !clients.read(12)->seconds);
+        use = clients.read(13);
+        QVERIFY(use && !use->percent && !use->seconds);         // a dash, no zero
+        clients.finish();
+        program(11, {amd(2'500'000'000, 250'000'000), amd(2'500'000'000, 250'000'000)});
+        program(12, {xe(400, 2000)});
+        clients.start(2000);
+        use = clients.read(11);
+        QCOMPARE(qRound(use->percent.value_or(-1)), 50);        // the busiest engine, once
+        QCOMPARE(use->seconds.value_or(-1), 2.75);
+        QCOMPARE(qRound(clients.read(12)->percent.value_or(-1)), 30);
+        clients.finish();
+    }
+
     void battery()
     {
         QTemporaryDir t;

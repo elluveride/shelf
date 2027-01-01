@@ -384,7 +384,7 @@ void SegmentedControl::paintEvent(QPaintEvent *)
     const QFontMetricsF fm(font);
     for (int i = 0; i < m_labels.size(); ++i) {
         const QRectF r = segmentRect(i);
-        p.drawText(QPointF(r.center().x() - fm.horizontalAdvance(m_labels[i]) / 2, r.center().y() + fm.capHeight() / 2), m_labels[i]);
+        p.drawText(QPointF(r.center().x() - fm.horizontalAdvance(m_labels[i]) / 2, r.center().y() + fm.capHeight() / 2 + 0.5), m_labels[i]);
     }
 }
 
