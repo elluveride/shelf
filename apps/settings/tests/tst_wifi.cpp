@@ -92,6 +92,26 @@ private Q_SLOTS:
         QTRY_VERIFY(connectedTo(w, u"Cafe Guest"_s));
         QCOMPARE(netmock::calls(NM, u"AddAndActivateConnection"_s).size(), 1);
     }
+    void adapterInAnotherPort()
+    {
+        Wifi w(QDBusConnection::systemBus());
+        w.setActive(true);
+        QTRY_VERIFY(w.available());
+        w.join(u"Home"_s);   // saved for an adapter name that is gone
+        QTRY_VERIFY(connectedTo(w, u"Home"_s));
+        QCOMPARE(netmock::calls(NM, u"Update"_s).size(), 1);
+        const QJsonObject s = netmock::calls(NM, u"Update"_s).last()[u"body"][0].toObject();
+        QVERIFY(!s[u"connection"].toObject().contains(u"interface-name"_s));
+        QCOMPARE(s[u"connection"][u"id"].toString(), u"Home"_s);
+        QVERIFY(QJsonDocument(s[u"ipv4"].toObject()).toJson().contains("10.0.0.5"));
+        w.join(u"Cafe Guest"_s);   // a new one isn't tied to this port either, once it works
+        QTRY_VERIFY(connectedTo(w, u"Cafe Guest"_s));
+        QTRY_COMPARE(netmock::calls(NM, u"Update"_s).size(), 2);
+        QVERIFY(!netmock::calls(NM, u"Update"_s).last()[u"body"][0][u"connection"].toObject().contains(u"interface-name"_s));
+        w.join(u"Home"_s);         // nothing left to change
+        QTRY_VERIFY(connectedTo(w, u"Home"_s));
+        QCOMPARE(netmock::calls(NM, u"Update"_s).size(), 2);
+    }
     void wrongPasswordAsksAgain()
     {
         Wifi w(QDBusConnection::systemBus());

@@ -64,6 +64,24 @@ QString errorText(const QDBusMessage &r)
 {
     return r.errorMessage().isEmpty() ? r.errorName() : r.errorMessage();
 }
+
+// NetworkManager writes the adapter's name into the profiles it completes (AddAndActivateConnection). A USB adapter has another name in
+// another port, and then the saved network can't be joined any more. Without the name it fits any adapter. What was saved stays: NM keeps
+// the secrets of a profile that is written back without any.
+void untie(const QDBusConnection &bus, const QString &connection, WifiJoin::Settings s)
+{
+    if (s[u"connection"_s].remove(u"interface-name"_s))
+        callBlocking(bus, connection, kNM + u".Settings.Connection"_s, u"Update"_s, {QVariant::fromValue(s)});
+}
+
+WifiJoin::Settings settingsOf(const QDBusConnection &bus, const QString &connection)
+{
+    WifiJoin::Settings s;
+    const QDBusMessage r = callBlocking(bus, connection, kNM + u".Settings.Connection"_s, u"GetSettings"_s);
+    if (r.type() == QDBusMessage::ReplyMessage && !r.arguments().isEmpty())
+        r.arguments().first().value<QDBusArgument>() >> s;
+    return s;
+}
 }
 
 WifiJoin::WifiJoin(QObject *parent)
@@ -149,10 +167,12 @@ WifiJoin::Result WifiJoin::joinBlocking(const QDBusConnection &bus, const QStrin
     if (devs.type() != QDBusMessage::ReplyMessage)
         return {u"failed"_s, errorText(devs), {}};
     QString device;
+    QStringList adapters;
     for (const QDBusObjectPath &d : paths(devs.arguments().value(0)))
         if (nmProperty(bus, d.path(), kNM + u".Device"_s, u"DeviceType"_s).toUInt() == kDeviceTypeWifi) {
-            device = d.path();
-            break;
+            if (device.isEmpty())
+                device = d.path();
+            adapters << nmProperty(bus, d.path(), kNM + u".Device"_s, u"Interface"_s).toString();
         }
     if (device.isEmpty())
         return {u"no-device"_s, {}, {}};
@@ -178,14 +198,13 @@ WifiJoin::Result WifiJoin::joinBlocking(const QDBusConnection &bus, const QStrin
     // a saved profile for it: activate as is
     const QDBusMessage list = callBlocking(bus, kNMPath + u"/Settings"_s, kNM + u".Settings"_s, u"ListConnections"_s);
     for (const QDBusObjectPath &c : paths(list.arguments().value(0))) {
-        const QDBusMessage r = callBlocking(bus, c.path(), kNM + u".Settings.Connection"_s, u"GetSettings"_s);
-        if (r.type() != QDBusMessage::ReplyMessage || r.arguments().isEmpty())
-            continue;
-        Settings s;
-        r.arguments().first().value<QDBusArgument>() >> s;
+        const Settings s = settingsOf(bus, c.path());
         if (s.value(u"connection"_s).value(u"type"_s).toString() != u"802-11-wireless"
             || s.value(u"802-11-wireless"_s).value(u"ssid"_s).toByteArray() != ssid)
             continue;
+        // made for an adapter that isn't there (any more, or not in that port)
+        if (const QString tied = s.value(u"connection"_s).value(u"interface-name"_s).toString(); !tied.isEmpty() && !adapters.contains(tied))
+            untie(bus, c.path(), s);
         const QDBusMessage act = callBlocking(bus, kNMPath, kNM, u"ActivateConnection"_s,
                                               {QVariant::fromValue(c), QVariant::fromValue(QDBusObjectPath(device)),
                                                QVariant::fromValue(QDBusObjectPath(ap.isEmpty() ? u"/"_s : ap))});
@@ -303,5 +322,10 @@ void WifiJoin::end(const QString &code)
     if (code == u"wrong-password")   // deleting the profile also stops the attempt (and NM's question to the agent)
         m_bus.asyncCall(QDBusMessage::createMethodCall(kNM, m_attempt.createdConnection,
                                                        kNM + u".Settings.Connection"_s, u"Delete"_s));
+    if (code == u"connected" && !m_attempt.createdConnection.isEmpty()) {
+        QThread *t = QThread::create([bus = m_bus, made = m_attempt.createdConnection] { untie(bus, made, settingsOf(bus, made)); });
+        connect(t, &QThread::finished, t, &QObject::deleteLater);
+        t->start();
+    }
     Q_EMIT ended(m_ssid, code);
 }

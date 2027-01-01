@@ -81,6 +81,11 @@ class NetworkManager(Mock):
             self._new_connection({"connection": {"id": Variant("s", ssid), "type": Variant("s", "802-11-wireless")},
                                   "802-11-wireless": {"ssid": Variant("ay", ssid.encode())},
                                   "802-11-wireless-security": {"key-mgmt": Variant("s", km)}})
+        # as NetworkManager saved it while the adapter was in another port; with an address of its own, which has to survive
+        moved = next(s for s in self.connections.values() if self.ssid_of(s) == "Home")
+        moved["connection"]["interface-name"] = Variant("s", "wlp9u9")
+        moved["ipv4"] = {"method": Variant("s", "manual"), "addresses": Variant("aau", [[1, 24, 2]]),
+                         "address-data": Variant("aa{sv}", [{"address": Variant("s", "10.0.0.5"), "prefix": Variant("u", 24)}])}
         self.vpns = {}   # active path -> connection
         self.objects[BASE][NM]["ActiveConnections"] = ("ao", [])
         if os.environ.get("NETMOCK_VPN"):
@@ -102,6 +107,7 @@ class NetworkManager(Mock):
         self.method(NM, "Set:WirelessEnabled", self.wireless_enabled)
         self.method(NM + ".Settings", "ListConnections", self.list_connections)
         self.method(NM + ".Settings.Connection", "GetSettings", self.get_settings)
+        self.method(NM + ".Settings.Connection", "Update", self.update_connection)
         self.method(NM + ".Settings.Connection", "Delete", self.delete_connection)
         self.method(NM + ".AgentManager", "Register", self.register)
         self.method(NM + ".AgentManager", "RegisterWithCapabilities", self.register)
@@ -174,6 +180,10 @@ class NetworkManager(Mock):
         if msg.path not in self.connections:
             raise MockError("org.freedesktop.NetworkManager.Settings.Connection.Error", "unknown")
         return "a{sa{sv}}", [self.connections[msg.path]]
+
+    async def update_connection(self, msg):
+        self.connections[msg.path] = msg.body[0]
+        return "", []
 
     def device_state(self, new, reason=0):
         old = self.get(DEV, NM + ".Device", "State")
@@ -297,12 +307,16 @@ class NetworkManager(Mock):
             raise MockError("org.freedesktop.NetworkManager.UnknownConnection", conn)
         if plain(self.connections[conn]["connection"]["type"]) in ("vpn", "wireguard"):
             return "o", [self.start_vpn(conn)]
+        tied = plain(self.connections[conn]["connection"].get("interface-name", ""))
+        if tied not in ("", "wlan0"):
+            raise MockError("org.freedesktop.NetworkManager.UnknownConnection", "profile is not compatible with device (mismatching interface name)")
         return "o", [self.start_activation(conn)]
 
     async def add_and_activate(self, msg):
         settings, dev, ap = msg.body
         if dev != DEV:
             raise MockError("org.freedesktop.NetworkManager.UnknownDevice", dev)
+        settings["connection"]["interface-name"] = Variant("s", "wlan0")   # as the real one does
         path = self._new_connection(settings)
         return "oo", [path, self.start_activation(path)]
 
