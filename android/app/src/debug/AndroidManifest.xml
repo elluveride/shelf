@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- only in the debug build: glass over things that are hard to read on, for tools/dev/phone-glass.py -->
+        <activity android:name=".GlassActivity" android:exported="true" android:configChanges="uiMode|orientation|screenSize" />
+    </application>
+</manifest>
