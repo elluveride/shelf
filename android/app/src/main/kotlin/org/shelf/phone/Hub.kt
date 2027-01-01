@@ -166,7 +166,7 @@ class Hub(val app: Context) {
         work.schedule({
             line.stop()
             settings.forget()
-            tell.settleAll()
+            this@Hub.tell.settleAll()
             features.forEach { safely("forgotten") { it.forgotten() } }
             Keys.renew()
             state = State.Off
