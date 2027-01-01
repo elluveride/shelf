@@ -66,6 +66,7 @@ Document::Document(Kind kind, QObject *parent)
     // must never be saved over its file
     m_text->setUndoRedoEnabled(false);
     m_text->setDocumentMargin(kMargin);
+    m_text->setIndentWidth(Rtf::kIndent);
     m_text->setUndoRedoEnabled(true);
     m_text->setModified(false);
     m_pause.setSingleShot(true);
@@ -308,10 +309,7 @@ QByteArray Document::contents(Saved *problem)
     // read it back before it replaces anything
     QTextDocument check;
     const Rtf::Read r = Rtf::read(bytes, &check, pointScale());
-    QString want = m_text->toRawText(), got = check.toRawText();
-    want.remove(QChar(0xFFFC));
-    got.remove(QChar(0xFFFC));
-    if (!r.ok || got != want || Rtf::pictures(&check) != Rtf::pictures(m_text)) {
+    if (!r.ok || !r.lost.isEmpty() || Rtf::outline(&check) != Rtf::outline(m_text) || Rtf::pictures(&check) != Rtf::pictures(m_text)) {
         m_reason = tr("The text couldn\u2019t be turned into a rich text file without changing it.");
         *problem = Saved::Failed;
     }
