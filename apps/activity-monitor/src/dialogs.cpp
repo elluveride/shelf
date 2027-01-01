@@ -365,6 +365,10 @@ InspectorWindow::InspectorWindow(Sampler *sampler, qint64 pid, QWidget *parent)
     auto *quit = new PillButton(QStringLiteral("Quit"), false, this);
     quit->setObjectName(QStringLiteral("inspectorQuit"));
     connect(quit, &QAbstractButton::clicked, this, [this] { Q_EMIT quitRequested(m_pid); });
+    auto *sample = new PillButton(QStringLiteral("Sample"), false, this);
+    sample->setObjectName(QStringLiteral("inspectorSample"));
+    connect(sample, &QAbstractButton::clicked, this, [this] { Q_EMIT sampleRequested(m_pid); });
+    buttons->addWidget(sample);
     buttons->addWidget(quit);
     buttons->addStretch(1);
     col->addLayout(buttons);
@@ -408,8 +412,9 @@ void InspectorWindow::refresh()
     const auto row = m_sampler->process(m_pid);
     if (!row || (m_startTicks && row->startTicks != m_startTicks)) {   // a new process with the old one's pid isn't this one
         setWindowTitle(QStringLiteral("Process %1 has exited").arg(m_pid));
-        if (auto *quit = findChild<QAbstractButton *>(QStringLiteral("inspectorQuit")))
-            quit->setEnabled(false);
+        for (const auto &name : {QStringLiteral("inspectorSample"), QStringLiteral("inspectorQuit")})
+            if (auto *b = findChild<QAbstractButton *>(name))
+                b->setEnabled(false);
         return;
     }
     m_startTicks = row->startTicks;

@@ -309,6 +309,8 @@ Window {
             for (const w of WindowTracker.windowsOf(run.wlId).filter((w) => !w.closed))
                 items.push({ text: w.title || a.name, action: "activate-window:" + w.uuid, checked: false })
             if (items.length) items.push({ separator: true })
+            const own = LauncherEntries.menu(a.appId)   // what the app itself puts there (Activity Monitor)
+            if (own.length) items.push(...own, { separator: true })
         }
         items.push({ text: "Options", submenu: true, children: [
             { text: "Keep in Dock", checked: item.pinned,

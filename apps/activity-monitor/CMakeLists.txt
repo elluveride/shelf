@@ -40,6 +40,8 @@ add_library(activity-monitor-core STATIC
     src/gpuclients.h src/gpuclients.cpp
     src/power.h src/power.cpp
     src/openfiles.h src/openfiles.cpp
+    src/samplereport.h src/samplereport.cpp src/samplewindow.h src/samplewindow.cpp
+    ${CMAKE_SOURCE_DIR}/apps/common/safesave.h ${CMAKE_SOURCE_DIR}/apps/common/safesave.cpp
     src/sampler.h src/sampler.cpp
     src/processmodel.h src/processmodel.cpp
     src/processcontrol.h src/processcontrol.cpp
@@ -49,7 +51,7 @@ add_library(activity-monitor-core STATIC
     src/summarypanel.h src/summarypanel.cpp
     src/dialogs.h src/dialogs.cpp
     src/cpuwindows.h src/cpuwindows.cpp
-    src/dockicon.h src/dockicon.cpp
+    src/dockicon.h src/dockicon.cpp src/dockmenu.h src/dockmenu.cpp
     src/ontop.h src/ontop.cpp
     src/mainwindow.h src/mainwindow.cpp
     src/tableview.h src/tableview.cpp
@@ -58,7 +60,7 @@ add_library(activity-monitor-core STATIC
 add_dependencies(activity-monitor-core shelf_tokens)
 # src before shelfwidgets' folders: both have a theme.h and a windowshadow.h. shell/backend: hardware.h (batteries) only
 target_include_directories(activity-monitor-core PUBLIC src ${SHELF_GEN_DIR}/cpp ${CMAKE_CURRENT_BINARY_DIR}/generated)
-target_include_directories(activity-monitor-core PRIVATE ${CMAKE_SOURCE_DIR}/shell/backend)
+target_include_directories(activity-monitor-core PRIVATE ${CMAKE_SOURCE_DIR}/shell/backend ${CMAKE_SOURCE_DIR}/apps/common)
 target_link_libraries(activity-monitor-core PUBLIC Qt6::Widgets Qt6::DBus shelfwidgets ${CMAKE_DL_LIBS})
 if(KF6WindowSystem_FOUND)
     target_link_libraries(activity-monitor-core PRIVATE KF6::WindowSystem)

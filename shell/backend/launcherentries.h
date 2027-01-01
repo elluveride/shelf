@@ -32,6 +32,11 @@ public:
     // 1024 x 1024 in Apple's icon grid: Activity Monitor > View > Dock Icon
     Q_INVOKABLE QString picture(const QString &appId) const;
 
+    // The app's own part of its tile's menu, Shelf's own key "shelf-menu": a JSON list of {"text", "id", "checked", "disabled", "separator",
+    // "children"} (one level). A choice goes back to the app that sent it: org.shelf.DockMenu.Activate(id) at /org/shelf/DockMenu
+    Q_INVOKABLE QVariantList menu(const QString &appId) const;
+    Q_INVOKABLE void chooseMenu(const QString &appId, const QString &id) const;
+
     void apply(const QString &sender, const QString &appUri, const QVariantMap &changes);
     void forget(const QString &sender);
     static QString idFromUri(const QString &uri);

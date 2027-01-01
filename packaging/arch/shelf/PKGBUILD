@@ -290,6 +290,7 @@ package_shelf-archive-utility() {
 package_shelf-activity-monitor() {
   pkgdesc="Shelf Activity Monitor"
   depends=(qt6-base kwindowsystem hunspell)
+  optdepends=('elfutils: call stacks in Sample Process, where kernel.yama.ptrace_scope is 0')
   _install_component
   _take /usr/bin/shelf-activity-monitor /usr/share/applications/org.shelf.activitymonitor.desktop
 }

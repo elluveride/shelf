@@ -286,6 +286,10 @@ Window {
             const a = AppsModel.get(arg)
             AppRemover.ask(arg, a.name, a.icon, AppsModel.desktopFilePath(arg), WindowTracker.windowsOf(arg).length > 0)
         }
+        else if (it.action.startsWith("dock-menu:")) {   // dock-menu:<app>:<id>
+            const f = arg.split(":")
+            LauncherEntries.chooseMenu(f[0], f.slice(1).join(":"))
+        }
         else if (it.action.startsWith("pin:")) ShellSettings.pin(arg)
         else if (it.action.startsWith("unpin:")) ShellSettings.unpin(arg)
         else if (it.action.startsWith("quit-app:")) WindowTracker.closeApp(arg)

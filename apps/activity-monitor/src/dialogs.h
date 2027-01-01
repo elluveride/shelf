@@ -101,6 +101,7 @@ public:
 
 Q_SIGNALS:
     void quitRequested(qint64 pid);
+    void sampleRequested(qint64 pid);
     void inspectRequested(qint64 pid);   // the parent's name was clicked
 
 private:

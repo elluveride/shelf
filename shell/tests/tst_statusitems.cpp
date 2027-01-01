@@ -171,6 +171,25 @@ private Q_SLOTS:
         QVERIFY(e.badge(u"a"_s).isEmpty());
     }
 
+    // Activity Monitor's Monitors and Dock Icon in its tile's menu
+    void menuOfTheApp()
+    {
+        LauncherEntries e(nullptr);
+        const auto send = [&e](const QString &json) { e.apply(u":1.9"_s, u"application://a.desktop"_s, {{u"shelf-menu"_s, json}}); };
+        QVERIFY(e.menu(u"a"_s).isEmpty());
+        send(uR"([{"text":"Icon","children":[{"text":"CPU","id":"1.0","checked":true,"action":"shutdown"},{"separator":true},{"text":"No id"}]},{"text":"Alone"},7])"_s);
+        const QVariantList items = e.menu(u"a"_s);
+        QCOMPARE(items.size(), 1);
+        const QVariantList children = items[0].toMap()[u"children"_s].toList();
+        QCOMPARE(children.size(), 2);
+        QCOMPARE(children[0].toMap()[u"action"_s].toString(), u"dock-menu:a:1.0"_s);   // never an action of its own choice
+        QVERIFY(children[0].toMap()[u"checked"_s].toBool() && children[1].toMap()[u"separator"_s].toBool());
+        for (const QString &bad : {u"nonsense"_s, u"{}"_s, QString(u"[\""_s + QString(17000, u'x') + u"\"]"_s)}) {
+            send(bad);
+            QVERIFY(e.menu(u"a"_s).isEmpty());
+        }
+    }
+
     // Activity Monitor > View > Dock Icon
     void pictureInsteadOfTheIcon()
     {

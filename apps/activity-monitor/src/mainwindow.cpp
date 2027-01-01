@@ -6,6 +6,7 @@
 #include "format.h"
 #include "ontop.h"
 #include "processcontrol.h"
+#include "samplewindow.h"
 #include "summarypanel.h"
 #include "tableview.h"
 #include "theme.h"
@@ -324,6 +325,10 @@ void MainWindow::buildMenus()
     add(view, QStringLiteral("Filter Processes"), {Qt::CTRL | Qt::ALT | Qt::Key_F, Qt::META | Qt::ALT | Qt::Key_F}, [this] { m_search->setFocus(); });
     m_inspectAction = add(view, QStringLiteral("Inspect Process"), {Qt::CTRL | Qt::Key_I, Qt::META | Qt::Key_I}, [this] { inspectSelected(); });
     m_quitAction = add(view, QStringLiteral("Quit Process\u2026"), {Qt::CTRL | Qt::ALT | Qt::Key_Q, Qt::META | Qt::ALT | Qt::Key_Q}, [this] { quitSelected(); });
+    m_sampleAction = add(view, QStringLiteral("Sample Process"), {Qt::CTRL | Qt::ALT | Qt::Key_S, Qt::META | Qt::ALT | Qt::Key_S}, [this] {
+        if (const auto pid = selectedPid())
+            samplePid(*pid);
+    });
     m_signalAction = add(view, QStringLiteral("Send Signal to Process\u2026"), {}, [this] { signalSelected(); });
     m_deltasAction = add(view, QStringLiteral("Show Deltas for Process"), {Qt::CTRL | Qt::ALT | Qt::Key_J, Qt::META | Qt::ALT | Qt::Key_J}, [this] {
         if (const auto pid = selectedPid()) {
@@ -356,9 +361,11 @@ void MainWindow::buildMenus()
         raise();
         activateWindow();
     });
-    add(window, kMonitorTitles[0], {Qt::CTRL | Qt::Key_2, Qt::META | Qt::Key_2}, [this] { showCpuUsage(); });
-    add(window, kMonitorTitles[1], {Qt::CTRL | Qt::Key_3, Qt::META | Qt::Key_3}, [this] { showCpuHistory(); });
-    add(window, kMonitorTitles[2], {Qt::CTRL | Qt::Key_4, Qt::META | Qt::Key_4}, [this] { showGpuHistory(); });
+    QList<QAction *> monitors;
+    monitors << add(window, kMonitorTitles[0], {Qt::CTRL | Qt::Key_2, Qt::META | Qt::Key_2}, [this] { showCpuUsage(); });
+    monitors << add(window, kMonitorTitles[1], {Qt::CTRL | Qt::Key_3, Qt::META | Qt::Key_3}, [this] { showCpuHistory(); });
+    monitors << add(window, kMonitorTitles[2], {Qt::CTRL | Qt::Key_4, Qt::META | Qt::Key_4}, [this] { showGpuHistory(); });
+    m_dockMenu = new DockMenu({{QStringLiteral("Monitors"), monitors}, {QStringLiteral("Dock Icon"), dock->actions()}}, this);
     window->addSeparator();
     m_onTopAction = add(window, QStringLiteral("Keep CPU Windows on Top"), {}, [this] {
         keepMonitorsOnTop();
@@ -484,6 +491,7 @@ void MainWindow::setDockIcon(DockIcon::Mode mode)
     m_dockIcon->setMode(mode);
     for (QAction *a : m_dockActions->actions())
         a->setChecked(a->data().toInt() == int(mode));
+    m_dockMenu->send();
     saveLater();
 }
 
@@ -583,7 +591,7 @@ void MainWindow::updateActions()
     const auto pid = selectedPid();
     for (QWidget *w : {static_cast<QWidget *>(m_stop), static_cast<QWidget *>(m_info)})
         w->setEnabled(pid.has_value());
-    for (QAction *a : {m_inspectAction, m_quitAction, m_signalAction, m_deltasAction})
+    for (QAction *a : {m_inspectAction, m_quitAction, m_signalAction, m_sampleAction, m_deltasAction})
         a->setEnabled(pid.has_value());
     m_deltasAction->setChecked(pid && current().model && current().model->countsFromNow(*pid));
     const bool processes = current().model;
@@ -682,8 +690,19 @@ InspectorWindow *MainWindow::inspect(qint64 pid)
     auto *inspector = new InspectorWindow(m_sampler, pid, this);
     connect(inspector, &InspectorWindow::quitRequested, this, &MainWindow::quitPid);
     connect(inspector, &InspectorWindow::inspectRequested, this, &MainWindow::inspect);
+    connect(inspector, &InspectorWindow::sampleRequested, this, &MainWindow::samplePid);
     inspector->show();
     return inspector;
+}
+
+SampleWindow *MainWindow::samplePid(qint64 pid)
+{
+    const auto row = m_sampler->process(pid);
+    if (!row)
+        return nullptr;
+    auto *sample = new SampleWindow(row->name, pid, row->startTicks, this);
+    sample->show();
+    return sample;
 }
 
 void MainWindow::openMonitor(QPointer<QWidget> &window, const std::function<QWidget *()> &make)
@@ -710,7 +729,7 @@ void MainWindow::showViewMenu()
     for (QAction *a : std::as_const(m_processOnly))
         menu->addAction(a);
     menu->addSeparator();
-    menu->addActions({m_inspectAction, m_quitAction, m_signalAction});
+    menu->addActions({m_inspectAction, m_sampleAction, m_quitAction, m_signalAction});
     menu->popup(m_menuGroup->mapToGlobal(QPoint(0, m_menuGroup->height() + 4)));
 }
 

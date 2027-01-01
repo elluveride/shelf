@@ -137,6 +137,31 @@ def monitors():
     stop(p)
 
 
+def sample():
+    """View > Sample Process on a process that waits, and the menu of the Dock's tile"""
+    sleeper = subprocess.Popen(["sleep", "600"])
+    p, g = launch()
+    ui.click(g[0] + 860, g[1] + 26)
+    ui.type_text(str(sleeper.pid))
+    time.sleep(1)
+    ui.click(g[0] + 300, g[1] + 97)
+    chord(31, CTRL, ALT, settle=6)
+    w = at("Sample of sleep")
+    ui.check("the sample's window opens", w is not None, w)
+    shot("sample", w, 20)
+    chord(17, CTRL, settle=1)
+    ui.check("it closes with Cmd+W", ui.window("Sample of sleep", 0) is None)
+    ui.shell("DockMenu", "org.shelf.activitymonitor")
+    time.sleep(1)
+    for k in (ui.DOWN, ui.DOWN, 106):                  # the window, Monitors, its first entry
+        ui.key(k)
+    shot("dock-menu")
+    ui.key(ui.RETURN, 2)
+    ui.check("Monitors > CPU Usage in the Dock's menu opens it", at("CPU Usage") is not None)
+    sleeper.kill()
+    stop(p)
+
+
 def dock():
     """View > Dock Icon: the tile in the Dock"""
     for n, name in enumerate(("app", "cpu-usage", "cpu-history", "network", "disk")):
@@ -178,7 +203,7 @@ if __name__ == "__main__":
     time.sleep(1.5)
     ui.hold_pointer()
     friends = [subprocess.Popen([a], stdout=log, stderr=log) for a in ("shelf-calculator", "shelf-textedit") if parts in ([], ["tabs"])]   # apps with icons
-    for part in parts or ["tabs", "head", "select", "monitors", "dock", "sizes", "bar"]:
+    for part in parts or ["tabs", "head", "select", "monitors", "sample", "dock", "sizes", "bar"]:
         globals()[part]()
     for f in friends:
         f.terminate()
