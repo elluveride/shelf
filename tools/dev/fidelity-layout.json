@@ -2,10 +2,8 @@
  "$doc": "fidelity-layout.py. text: the words and their box on Apple's still, [x, y, w, h] pt, with a pt or two of empty ground above and below. where: the part of Shelf's picture to look in. offset: how far everything lies from Apple's place, pt, because the panel hangs elsewhere on purpose. grid: [x, y] pt, the words may stand in any cell of a grid that wide. anywhere: only the letters among themselves count. level: the words that must also stand at Apple's height (default: all); pitch: two rows that must be as far apart as Apple's. geometry: [how, box on the still, box on Shelf's picture (null: the same), the place it is counted from]; how: see measure().",
  "open": {
   "settings content: Multicolor": "not finished: 0.5 pt too high",
-  "textedit bar: Helvetica": "not finished: 0.6 px",
-  "control center content, backward, left": "not finished: 1.1 px",
   "control center content: Bluetooth": "not finished: one letter 0.6 px",
-  "notification center, Mail's icon, bottom": "not finished: 1.1 px",
+  "notification center, Mail's icon, bottom": "not finished: 1.0 to 1.1 px",
   "notification center: Notification Center": "not finished: one letter 0.6 px",
   "banner content: Eject “Time Machine” before disconnecting": "not finished: one letter 0.6 px",
   "spotlight's field: Golden Gat": "not finished: one letter 0.9 px, the ends of the words agree",
@@ -281,7 +279,9 @@
     "icon in the third row, top": ["t", [190, 308, 64, 64]]}},
   "textedit bar": {"still": "TextEdit", "corner": [112, 76], "picture": "window-textedit-rich", "where": [0, 0, 586, 70],
    "text": {
-    "Helvetica": [152, 43, 54, 14]},
+    "Helvetica": [152, 43, 54, 14],
+    "Regular": [240, 43, 46, 14],
+    "1.0": [531, 43, 21, 14]},
    "geometry": {
     "styles, left": ["x+", [2, 46, 12, 8]],
     "styles, right": ["x-", [88, 46, 9, 8]],
@@ -381,7 +381,7 @@
   "textedit title": {"still": "TextEdit", "corner": [112, 76], "picture": "window-textedit-rich", "where": [60, 0, 300, 31], "offset": [-18, 0],
    "text": {
     "Here's to the Crazy Ones": [100, 7, 164, 19]}},
-  "textedit bar, size": {"still": "TextEdit", "corner": [112, 76], "picture": "window-textedit-rich", "where": [230, 32, 60, 36], "offset": [-85, 0],
+  "textedit bar, size": {"still": "TextEdit", "corner": [112, 76], "picture": "window-textedit-rich", "where": [315, 32, 60, 36],
    "text": {
     "12": [322, 43, 17, 14]}},
   "notification center's button": {"still": "../09-notification-center-open.png", "picture": "screen-notification-center", "where": [1140, 440, 150, 60], "level": [], "anywhere": true,

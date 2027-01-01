@@ -45,7 +45,7 @@ Ruler::Hit Ruler::at(const QPointF &p) const
 {
     const qreal line = t::textedit_rulerLine, half = t::textedit_rulerMark / 2 + 1.5, x = p.x() - m_origin;
     if (p.y() > line + 2) return {};
-    if (std::abs(x - m_marks.first) < half && p.y() < line - t::textedit_rulerMark) return {First};
+    if (std::abs(x - m_marks.first) < half && p.y() < line - t::textedit_rulerMark * 0.7 - 1) return {First};
     if (std::abs(x - m_marks.left) < half) return {Left};
     if (m_width > 0 && std::abs(x - (m_width - m_marks.right)) < half) return {Right};
     const QList<QTextOption::Tab> all = tabs();
@@ -173,16 +173,16 @@ void Ruler::paintEvent(QPaintEvent *)
     const QList<QTextOption::Tab> all = tabs();
     for (int i = 0; i < all.size(); ++i) {
         if (m_off && m_drag.kind == TabStop && m_drag.tab == i) continue;
-        const qreal x = m_origin + all.at(i).position, top = line - size - 1.5;
+        const qreal x = m_origin + all.at(i).position, top = line - size - 0.5;
         switch (all.at(i).type) {
-        case QTextOption::LeftTab: p.drawPolygon(QPolygonF{{x, top}, {x + size - 1, top + size / 2}, {x, top + size}}); break;
-        case QTextOption::RightTab: p.drawPolygon(QPolygonF{{x, top}, {x - size + 1, top + size / 2}, {x, top + size}}); break;
+        case QTextOption::LeftTab: p.drawPolygon(QPolygonF{{x, top}, {x + size * 2 / 3, top + size / 2}, {x, top + size}}); break;
+        case QTextOption::RightTab: p.drawPolygon(QPolygonF{{x, top}, {x - size * 2 / 3, top + size / 2}, {x, top + size}}); break;
         case QTextOption::CenterTab: p.drawPolygon(QPolygonF{{x, top}, {x + size / 2, top + size / 2}, {x, top + size}, {x - size / 2, top + size / 2}}); break;
         case QTextOption::DelimiterTab: p.drawEllipse(QPointF(x, top + size / 2), size / 2, size / 2); break;
         }
     }
-    const auto down = [&](qreal x) { p.drawPolygon(QPolygonF{{x - size / 2 - 0.5, line - size}, {x + size / 2 + 0.5, line - size}, {x, line}}); };
+    const auto down = [&](qreal x) { p.drawPolygon(QPolygonF{{x - size / 2, line - size * 0.7}, {x + size / 2, line - size * 0.7}, {x, line}}); };
     down(m_origin + m_marks.left);
     if (m_width > 0) down(m_origin + m_width - m_marks.right);
-    p.drawRect(QRectF(m_origin + m_marks.first - size / 2 - 0.5, line - size - 3, size + 1, 1.75));
+    p.drawRect(QRectF(m_origin + m_marks.first - size / 2 - 0.5, line - size - 1.5, size + 1, 1.75));
 }

@@ -54,6 +54,13 @@ void BarButton::paintEvent(QPaintEvent *)
         p.setPen(m_glyph == Color ? QPen(Qt::NoPen) : QPen(TV(fieldStroke), 1));   // Apple's black swatch goes to its edge
         p.setBrush(m_glyph == Color ? (m_color.isValid() ? m_color : theme().label) : m_color.isValid() ? m_color : TV(field));
         p.drawRoundedRect(m_glyph == Color ? box : box.adjusted(0.5, 0.5, -0.5, -0.5), r, r);
+    } else if (m_field) {
+        p.setPen(QPen(TV(fieldStroke), 1));
+        p.setBrush(TV(field));
+        p.drawRoundedRect(box.adjusted(0.5, 0.5, -0.5, -0.5), r, r);
+        p.setPen(Qt::NoPen);
+        p.setBrush(isDown() ? TV(controlDivider) : TV(control));
+        p.drawRoundedRect(QRectF(box.right() - 23, 3, 20, height() - 6), r - 1, r - 1);
     } else {
         p.fillPath(shape, isChecked() ? accentIn(this) : TV(control));
         if (isDown()) p.fillPath(shape, TV(controlDivider));
@@ -70,10 +77,16 @@ void BarButton::paintEvent(QPaintEvent *)
     };
     switch (m_glyph) {
     case Label:
-        f.setLetterSpacing(QFont::AbsoluteSpacing, ShelfKit::UiFont::tracking(-0.07));
+        f.setLetterSpacing(QFont::AbsoluteSpacing, ShelfKit::UiFont::tracking(-0.095));
         p.setFont(f);
         p.drawText(box.adjusted(m_inset, 0, -16, 0), Qt::AlignVCenter | Qt::AlignLeft, QFontMetrics(f).elidedText(text(), Qt::ElideRight, int(width() - 17.5 - m_inset)));
-        chevrons(box.right() - 11.5);
+        if (m_field) {
+            const qreal x = box.right() - 13;
+            p.setPen(QPen(ink, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            p.drawPolyline(QPolygonF{{x - 3, c.y() - 1.5}, {x, c.y() + 1.5}, {x + 3, c.y() - 1.5}});
+        } else {
+            chevrons(box.right() - 11.5);
+        }
         break;
     case Bold: f.setWeight(QFont::Bold); p.setFont(f); p.drawText(box, Qt::AlignCenter, u"B"_s); break;
     case Italic: f.setItalic(true); p.setFont(f); p.drawText(box, Qt::AlignCenter, u"I"_s); break;
@@ -205,6 +218,7 @@ FormatBar::FormatBar(QWidget *parent) : QWidget(parent)
     l->addSpacing(gap);
     m_size = new BarButton(BarButton::Label, BarButton::Alone, int(t::textedit_sizeWidth));
     m_size->setToolTip(tr("Font Size"));
+    m_size->setField();
     auto *sizes = newMenu(this);
     for (int s : {9, 10, 11, 12, 13, 14, 18, 24, 36, 48, 64, 72, 96}) sizes->addAction(QString::number(s), this, [this, s] { Q_EMIT changeSize(s); });
     m_size->setPopup(sizes);
@@ -229,6 +243,7 @@ FormatBar::FormatBar(QWidget *parent) : QWidget(parent)
     l->addWidget(m_list);
     l->addSpacing(gap);
     m_spacing = new BarButton(BarButton::Label, BarButton::Alone, int(t::textedit_spacingWidth));
+    m_spacing->setInset(t::textedit_spacingInset);
     m_spacing->setToolTip(tr("Line Spacing"));
     auto *spacing = newMenu(this);
     for (qreal s : {1.0, 1.2, 1.5, 2.0}) spacing->addAction(QString::number(s, 'f', 1), this, [this, s] { Q_EMIT changeSpacing(s); });

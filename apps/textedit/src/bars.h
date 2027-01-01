@@ -19,6 +19,7 @@ public:
     enum Place { Alone, First, Middle, Last };
     BarButton(Glyph glyph, Place place, int width, QWidget *parent = nullptr);
     void setPopup(QMenu *menu);
+    void setField() { m_field = true; }             // white, with the chevron on a grey plate: a number to choose
     void setInset(qreal x) { m_inset = x; }        // of a label
     void setColor(const QColor &c) { m_color = c; update(); }
     QSize sizeHint() const override;
@@ -30,6 +31,7 @@ private:
     int m_width;
     QMenu *m_menu = nullptr;
     qreal m_inset = 5.5;
+    bool m_field = false;
     QColor m_color;
 };
 
