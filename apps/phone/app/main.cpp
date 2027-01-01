@@ -15,7 +15,7 @@
 #include <QUrl>
 #include <QtQml/QQmlExtensionPlugin>
 
-#include <sys/prctl.h>
+#include <sys/resource.h>
 
 #include "client.h"
 #include "providers.h"
@@ -54,8 +54,11 @@ public Q_SLOTS:
 
 int main(int argc, char *argv[])
 {
+    // A crash must not write texts to the disk. 1, not 0: then the kernel doesn't call systemd-coredump at all (core(5)). Not PR_SET_DUMPABLE:
+    // that hides /proc/<pid>/exe as well, and the service, which looks there who asks (PhoneService::only), would refuse its own app
+    const rlimit noCore{1, 1};
     if (!qEnvironmentVariableIsSet("SHELF_CRASH_TAG"))
-        prctl(PR_SET_DUMPABLE, 0);   // a crash must not write texts to the disk
+        setrlimit(RLIMIT_CORE, &noCore);
     QApplication app(argc, argv);    // the portal's file panel needs more than a QGuiApplication
     QGuiApplication::setApplicationName(u"shelf-phone"_s);
     QGuiApplication::setOrganizationDomain(u"shelf.org"_s);

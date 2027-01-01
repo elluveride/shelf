@@ -17,5 +17,9 @@ for mode in light dark; do
     done
 done
 [ -e "$XDG_CONFIG_HOME/shelf/phone-on" ] && { echo "FAIL: looking at it switched Phone on"; rc=1; }
+# as on a real desktop, without the tests' own variable: the service looks at /proc/<pid>/exe to know its app, and a crash leaves no dump
+env -u SHELF_CRASH_TAG dbus-run-session --config-file="$conf" -- bash -c '"$1" > /dev/null 2>&1 & p=$!; sleep 3
+    readlink "/proc/$p/exe" > /dev/null && grep -qE "^Max core file size +1 +1 " "/proc/$p/limits"; r=$?; kill $p; exit $r' _ "$BIN" \
+    || { echo "FAIL: the service can't see which program this is, or a crash would be dumped"; rc=1; }
 [ $rc = 0 ] && echo PASS
 exit $rc
