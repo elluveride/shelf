@@ -415,6 +415,35 @@ class Bus(unittest.TestCase):
             b.stdout.close()
 
 
+class Port(Service):
+    def test_taken(self):
+        """Another program has the port: no code and no digits here, whatever a phone hears there; and it goes on as soon as the port is free"""
+        self.end_link()
+        with socket.create_server(("127.0.0.1", 0)) as other:
+            self.env["SHELF_PHONE_PORT"] = str(other.getsockname()[1])
+            self.run_link()
+            PHONE.StartPairing()
+            s = PHONE.State()
+            self.assertEqual((s["trouble"], s["listening"], PHONE.Pairing().get("code", "")), ("port", False, ""))
+        self.assertTrue(until(lambda: not PHONE.State().get("trouble"), 6))
+        self.phone().pair(self.link())
+        self.assertTrue(until(lambda: NOBODY.State()["paired"]))
+
+    def test_again_at_once(self):
+        """Killed with the phone on the line, and started again on the same port"""
+        p = self.paired()
+        self.env["SHELF_PHONE_PORT"] = str(self.port)
+        for _ in range(3):
+            self.p.kill()
+            self.p.wait()
+            self.assertTrue(until(lambda: not has("org.shelf.Phone1")))
+            self.run_link()
+            self.assertFalse(PHONE.State().get("trouble"))
+            p.again(self.port)
+            p.start()
+            self.assertTrue(until(lambda: NOBODY.State()["connected"]))
+
+
 class Strangers(Service):
     def hello(self, w):
         w.say("hello", v=2, name="x", app="0")

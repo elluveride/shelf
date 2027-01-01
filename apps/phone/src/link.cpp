@@ -56,6 +56,9 @@ PhoneLink::PhoneLink(Identity *identity, QObject *parent)
 {
     m_settle.setSingleShot(true);
     m_settle.setInterval(1000);
+    m_again.setSingleShot(true);
+    m_again.setInterval(2000);
+    connect(&m_again, &QTimer::timeout, this, &PhoneLink::lookAtNetwork);
     connect(&m_settle, &QTimer::timeout, this, &PhoneLink::lookAtNetwork);
     m_until.setSingleShot(true);
     connect(&m_until, &QTimer::timeout, this, &PhoneLink::stopPairing);
@@ -155,7 +158,9 @@ void PhoneLink::lookAtNetwork()
         }
     }
     if (m_trouble == u"port")   // whatever has it may let go; the network won't say so
-        QTimer::singleShot(30000, this, [this] { if (m_trouble == u"port") lookAtNetwork(); });
+        m_again.start();
+    else
+        m_again.stop();
     if (before != addresses() || troubleBefore != m_trouble)
         Q_EMIT changed();
 }

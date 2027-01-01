@@ -80,7 +80,7 @@ private:
     Peer *m_phone = nullptr;
     int m_port = 0, m_news = -1;
     QString m_trouble;
-    QTimer m_settle, m_pulse, m_until;
+    QTimer m_settle, m_again, m_pulse, m_until;
 
     QByteArray m_secret, m_noncePc, m_noncePhone;
     Peer *m_candidate = nullptr;

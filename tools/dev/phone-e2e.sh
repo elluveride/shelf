@@ -12,6 +12,7 @@ rc=0
 for mode in "${@:-light}"; do
     SHOT_APP_CMD="python3 $here/phone-e2e.py $mode" SHOT_APP_WAIT=420 SHOT_APP_EXITS=1 bwrap --dev-bind / / --tmpfs /dev/dri --die-with-parent "$here/kwin-shot.sh" "$build" "$out/$mode" "$mode-run-phone" > "$out/$mode.log" 2>&1
     cat "$out/$mode/run-$mode-run-phone.log"
+    grep -hE "Error decoding|TypeError|ReferenceError" "$out/$mode"/shell-*.log | sort -u | grep . && { echo "FAIL the shell's log"; rc=1; }
     grep -q "RESULT ok" "$out/$mode/run-$mode-run-phone.log" || rc=1
 done
 exit $rc

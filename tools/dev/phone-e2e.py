@@ -178,15 +178,27 @@ ui.kwin_js("for (const w of workspace.windowList()) if (w.resourceClass.includes
 time.sleep(1)
 
 # ---- 5. files
-(DOWN / "Beach.jpg").write_text("mine")
-phone.out.offer([("Beach.jpg", os.urandom(900_000))])
+import io  # noqa: E402
+from PIL import Image  # noqa: E402
+
+
+def photo(seed):
+    """A real picture of nearly a megabyte: the Dock's stack shows it, and one that isn't whole yet would be an error in the shell's log"""
+    out = io.BytesIO()
+    Image.frombytes("RGB", (900, 600), os.urandom(900 * 600 * 3)).save(out, "JPEG", quality=70 + seed)
+    return out.getvalue()
+
+
+mine, theirs = photo(0), photo(5)
+(DOWN / "Beach.jpg").write_bytes(mine)
+phone.out.offer([("Beach.jpg", theirs)])
 time.sleep(1.5)
 ui.move(1250, 75, 0.8)
 ui.capture(f"{MODE}-8-file-question")
 b = shell_spot("Accept", 3)
 ui.check("nothing before yes", sorted(x.name for x in DOWN.iterdir()) == ["Beach.jpg"])
 press("shelf-phone", "Accept", "org.shelf.phone", settle=2)
-ui.check("the file is there beside the other", ui.wait_for(lambda: (DOWN / "Beach 2.jpg").exists(), 8) and (DOWN / "Beach.jpg").read_text() == "mine", [x.name for x in DOWN.iterdir()])
+ui.check("the file is there beside the other", ui.wait_for(lambda: (DOWN / "Beach 2.jpg").exists(), 8) and (DOWN / "Beach.jpg").read_bytes() == mine and (DOWN / "Beach 2.jpg").read_bytes() == theirs, [x.name for x in DOWN.iterdir()])
 
 out = home / "Documents"
 out.mkdir(exist_ok=True)
