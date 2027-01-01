@@ -27,7 +27,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SPEC = json.loads((ROOT / "apps/phone/protocol.json").read_text())
 LIMITS = SPEC["limits"]
 TAG = b"shelf-phone-1"
-JSON_FRAME, VIDEO_FRAME = 1, 2
+JSON_FRAME, VIDEO_FRAME, FILE_FRAME = 1, 2, 3
+KEY, CONFIG, LAST = 1, 2, 4        # flags of a video frame
 
 
 class Bad(Exception):
@@ -50,7 +51,7 @@ class Schema:
         self.messages = SPEC[side]
 
     def _value(self, kind, v):
-        if m := re.fullmatch(r"(\d+)\*(\w+)", kind):
+        if m := re.fullmatch(r"(\d+)\*(.+)", kind):
             inner = SPEC["shapes"].get(m[2], m[2])
             if not isinstance(v, list) or len(v) > int(m[1]):
                 raise Bad("list")
@@ -103,6 +104,224 @@ class Schema:
 def depth(v) -> int:
     inner = v.values() if isinstance(v, dict) else v if isinstance(v, list) else None
     return 0 if inner is None else 1 + max(map(depth, inner), default=0)
+
+
+# ---------------------------------------------------------------- frames of their own kind: files and video
+def file_frame(offer, file, at, data) -> bytes:
+    return frame(struct.pack(">IHQ", offer, file, at) + data, FILE_FRAME)
+
+
+def video_frame(video, picture, flags, ms, data) -> bytes:
+    return frame(struct.pack(">IIBI", video, picture, flags, ms) + data, VIDEO_FRAME)
+
+
+def read_head(kind, payload):
+    """The numbers in front of the data, and the data; Bad for a frame that can't be one"""
+    form, names, most = {VIDEO_FRAME: (">IIBI", ("video", "picture", "flags", "ms"), LIMITS["videoChunk"]), FILE_FRAME: (">IHQ", ("offer", "file", "at"), LIMITS["fileChunk"])}.get(kind, (None, None, 0))
+    if not form or not 1 <= len(payload) - struct.calcsize(form) <= most:
+        raise Bad("frame")
+    size = struct.calcsize(form)
+    head = dict(zip(names, struct.unpack(form, payload[:size])))
+    if head.get("flags", 0) > 7:
+        raise Bad("flags")
+    return head, payload[size:]
+
+
+HIDDEN = re.compile("[\\x00-\\x1f\\x7f-\\x9f\\u00ad\\u061c\\u180e\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ufeff\\ufff9-\\ufffb\\ud800-\\udfff]")
+
+
+def safe_name(name: str) -> str:
+    """What a file from the other side may be called here: one name, no folder, not hidden, nothing that looks like something else"""
+    name = HIDDEN.sub("", re.split(r"[/\\\\]", name)[-1]).replace(":", "-")
+    name = name.strip(" ").lstrip(". ").rstrip(". ")
+    if not name:
+        return "file"
+    stem, dot, end = name.rpartition(".")
+    if not stem or len(end.encode()) > 16:
+        stem, dot, end = name, "", ""
+    while len((stem + dot + end).encode()) > 200:
+        stem = stem[:-1]
+    return stem + dot + end
+
+
+def good_page(url: str) -> bool:
+    """A web address that may be offered to open: http or https, no name or password in it, nothing but plain ASCII"""
+    return bool(len(url) <= 2048 and re.fullmatch(r"(?i:https?)://([A-Za-z0-9.-]{1,253}|\[[0-9A-Fa-f:.]{2,45}\])(:[0-9]{1,5})?([/?#][!#-;=?-\[\]_a-z~]*)?", url))
+
+
+class FilesIn:
+    """One side's half of receiving (docs/phone.md, Files): takes messages and frames, gives back what to answer. `me` is "phone" or "pc".
+    The bytes are kept in `done` as (name, data); a real receiver writes them to a file that gets its name at the very end."""
+
+    def __init__(self, me):
+        self.theirs, self.open, self.done, self.stray, self.finished = 1 if me == "phone" else 0, {}, [], 0, {}      # the PC's offers have odd numbers, the phone's even ones
+
+    def offer(self, m):
+        """Somebody has to be asked now; answers only if the offer can't be"""
+        i = m["id"]
+        if i % 2 != self.theirs or i in self.open or not m["files"]:
+            raise Bad("offer")
+        if len(self.open) >= LIMITS["fileOffers"]:
+            return [{"t": "file.stop", "id": i, "why": "declined"}]
+        self.open[i] = {"files": m["files"], "ok": False, "file": 0, "data": bytearray(), "told": 0}
+        return []
+
+    def answer(self, i, yes):
+        if not yes:
+            return self.stop(i, "declined")
+        self.open[i]["ok"] = True
+        return [self._where(i)]
+
+    def _where(self, i):
+        o = self.open[i]
+        return {"t": "file.answer", "id": i, "file": o["file"], "at": len(o["data"])}
+
+    def stop(self, i, why):
+        self.open.pop(i, None)
+        self.stray = 0
+        return [{"t": "file.stop", "id": i, "why": why}]
+
+    def hear(self, m):
+        i = m["id"]
+        if m["t"] == "file.offer":
+            return self.offer(m)
+        if i % 2 != self.theirs:
+            return []                 # about one of our own offers: FilesOut's
+        o = self.open.get(i)
+        if m["t"] == "file.stop":
+            self.open.pop(i, None)
+        elif m["t"] == "file.resume":
+            if i in self.finished:    # only the last word got lost
+                return [self.finished[i]]
+            if not o or not o["ok"]:
+                return self.stop(i, "unknown")
+            o["told"] = len(o["data"])
+            return [self._where(i)]
+        elif m["t"] == "file.end" and o:
+            want = o["files"][o["file"]] if o["ok"] and m["file"] == o["file"] else None
+            if not want or len(o["data"]) != want["size"]:
+                raise Bad("end")
+            if m["hash"] != b64(hashlib.sha256(o["data"]).digest()):
+                return self.stop(i, "broken")
+            self.done.append((safe_name(want["name"]), bytes(o["data"])))
+            o.update(file=o["file"] + 1, data=bytearray(), told=0)
+            got = {"t": "file.got", "id": i, "file": m["file"], "at": want["size"]}
+            if o["file"] == len(o["files"]):
+                del self.open[i]
+                self.finished[i] = got
+            return [got]
+        return []
+
+    def data(self, head, data):
+        o = self.open.get(head["offer"])
+        if not o:                     # still on the way when it was stopped
+            self.stray += len(data)
+            if self.stray > LIMITS["fileWindow"]:
+                raise Bad("files nobody asked for")
+            return []
+        have = len(o["data"])
+        if not o["ok"] or head["file"] != o["file"] or head["at"] != have or have + len(data) > o["files"][o["file"]]["size"]:
+            raise Bad("file")
+        o["data"] += data
+        if len(o["data"]) - o["told"] < LIMITS["fileWindow"] // 4 or len(o["data"]) == o["files"][o["file"]]["size"]:
+            return []                 # the whole file is only confirmed after its hash
+        o["told"] = len(o["data"])
+        return [{"t": "file.got", "id": head["offer"], "file": head["file"], "at": o["told"]}]
+
+
+class FilesOut:
+    """The other half: offers files and sends them in small pieces. `say` and `raw` write to the connection"""
+
+    def __init__(self, me, say, raw):
+        self.ours, self.say, self.raw, self.open, self.ended, self.turn = 0 if me == "phone" else 1, say, raw, {}, {}, threading.Condition()
+
+    def offer(self, items, why="files"):
+        """items: (name, bytes)"""
+        i = secrets.randbelow(2**30 - 1) * 2 + 2 - self.ours
+        self.open[i] = {"items": items, "file": 0, "at": 0, "got": 0, "run": 0}
+        self.say("file.offer", id=i, **{"for": why}, files=[{"name": n, "size": len(d)} for n, d in items])
+        return i
+
+    def stop(self, i, why="stopped"):
+        with self.turn:
+            if self.open.pop(i, None):
+                self.ended[i] = why
+            self.turn.notify_all()
+        self.say("file.stop", id=i, why=why)
+
+    def hear(self, m):
+        i = m["id"]
+        if i % 2 != self.ours:
+            return
+        with self.turn:
+            o = self.open.get(i)
+            if not o:
+                return
+            if m["t"] == "file.stop":
+                self.ended[i] = m["why"]
+                del self.open[i]
+            elif m["t"] == "file.answer":
+                if m["file"] >= len(o["items"]) or m["at"] > len(o["items"][m["file"]][1]):
+                    raise Bad("answer")
+                o.update(file=m["file"], at=m["at"], got=m["at"], run=o["run"] + 1)
+                threading.Thread(target=self._send, args=(i, o, o["run"]), daemon=True).start()
+            elif m["t"] == "file.got":
+                if m["file"] == o["file"]:
+                    o["got"] = m["at"]
+                if m["file"] == len(o["items"]) - 1 and m["at"] == len(o["items"][-1][1]):
+                    self.ended[i] = "done"
+                    del self.open[i]
+            self.turn.notify_all()
+
+    def _send(self, i, o, run):
+        try:
+            while True:
+                with self.turn:
+                    data = o["items"][o["file"]][1]
+                    self.turn.wait_for(lambda: self.open.get(i) is not o or o["run"] != run or o["at"] - o["got"] < LIMITS["fileWindow"])
+                    if self.open.get(i) is not o or o["run"] != run:
+                        return
+                    file, at = o["file"], o["at"]
+                    piece = data[at:at + min(LIMITS["fileChunk"], LIMITS["fileWindow"] - (at - o["got"]))]
+                    o["at"] += len(piece)
+                if piece:
+                    self.raw(file_frame(i, file, at, piece))
+                else:
+                    self.say("file.end", id=i, file=file, hash=b64(hashlib.sha256(data).digest()))
+                    if file + 1 == len(o["items"]):
+                        return
+                    with self.turn:
+                        o.update(file=file + 1, at=0, got=0)
+        except OSError:
+            pass                      # the connection is gone; file.resume goes on later
+
+
+class VideoIn:
+    """What the PC checks about pictures before a decoder sees them"""
+
+    def __init__(self):
+        self.video, self.picture, self.parts, self.flags, self.began = None, None, b"", 0, False
+
+    def start(self, video):
+        self.__init__()
+        self.video = video
+
+    def data(self, head, data):
+        """A whole picture (number, flags, ms, bytes), or None"""
+        if self.video is None or head["video"] != self.video:
+            return None               # of one that was stopped; the bytes still count for videoPerSecond
+        new = not self.parts
+        if new and self.picture is not None and head["picture"] <= self.picture:
+            raise Bad("order")
+        if not new and (head["picture"] != self.picture or head["flags"] & 3 != self.flags):
+            raise Bad("a picture within another")
+        self.picture, self.flags, self.parts = head["picture"], head["flags"] & 3, self.parts + data
+        if len(self.parts) > LIMITS["videoPicture"]:
+            raise Bad("picture")
+        if not head["flags"] & LAST:
+            return None
+        whole, self.parts = self.parts, b""
+        return self.picture, self.flags, head["ms"], whole
 
 
 # ---------------------------------------------------------------- pairing
@@ -212,8 +431,13 @@ class Wire:
         while True:
             try:
                 size, kind = struct.unpack(">IB", self._take(5))
-                if not 2 <= size <= LIMITS["frame"] or kind != JSON_FRAME:
+                if not 2 <= size <= LIMITS["frame"] or kind not in (JSON_FRAME, FILE_FRAME):
                     raise Bad("frame")
+                if kind == FILE_FRAME:
+                    if size > LIMITS["fileChunk"] + 15:
+                        raise Bad("frame")
+                    head, data = read_head(kind, self._take(size - 1))
+                    return {"t": "(file)", "head": head, "data": data}
                 if m := self.schema.check(self._take(size - 1)):
                     return m
             except TimeoutError:
@@ -251,13 +475,17 @@ class Phone:
     """The whole made-up phone: pairs, keeps the PC's hash, answers"""
     NAME = "Galaxy S23"
 
-    def __init__(self, folder, name=NAME, can=("notifications", "sms.read", "sms.send", "contacts"), android=36):
-        self.folder, self.name, self.can, self.android = Path(folder), name, list(can), android
+    def __init__(self, folder, name=NAME, can=None, release="16"):
+        self.folder, self.name, self.can, self.release = Path(folder), name, list(SPEC["can"]["phone"] if can is None else can), release
         self.key, self.cert, self.hash = make_identity(self.folder)
         self.known = self.folder / "pc.json"
         self.wire, self.sent, self.replies, self.dismissed, self.seen_ids = None, [], [], [], set()
         self.battery, self.charging, self.ended, self.fail_sending = 82, False, None, None
         self.threads, self.messages = invented()
+        self.pc_can, self.clips, self.pages, self.rings, self.media_asked, self.calls_done, self.inputs, self.focus, self.shown = [], [], [], [], [], [], [], None, []
+        self.pc_media, self.pc_art = {}, {}
+        self.files, self.out, self.accept = FilesIn("phone"), None, True      # accept: what the person answers; None leaves the question open
+        self.movie, self.video, self.scan = None, None, ("Scan.pdf", b"%PDF-1.4\n% made up\n")     # movie: (width, height, [(flags, bytes)]), H.264 with start codes
 
     # -- pairing
     @property
@@ -270,6 +498,10 @@ class Phone:
     def connect(self, port, pin=None):
         self.wire = Wire(port, self.key, self.cert, pin)
         self.wire.say("hello", v=SPEC["version"], name=self.name, app="0.1")
+        if self.out:                  # the files that were on their way stay with the phone
+            self.out.say, self.out.raw = self.wire.say, self.wire.raw
+        else:
+            self.out = FilesOut("phone", self.wire.say, self.wire.raw)
         return self.wire.want("hello")
 
     def pair(self, text):
@@ -319,7 +551,7 @@ class Phone:
             self.wire.say("icon", pkg=pkg, png=base64.b64encode(png(rgb)).decode())
 
     def state(self):
-        self.wire.say("state", battery=self.battery, charging=self.charging, android=self.android, can=self.can)
+        self.wire.say("state", battery=self.battery, charging=self.charging, system="android", release=self.release, can=self.can)
 
     def note(self, key, pkg, title, text, reply=False, **more):
         self.wire.say("note", **{"key": key, "pkg": pkg, "app": APPS[pkg][0], "title": title, "text": text, "when": int(time.time() * 1000), "reply": reply, **more})
@@ -330,6 +562,32 @@ class Phone:
         t = next(t for t in self.threads if t["id"] == thread)
         t["unread"] += 1
         self.wire.say("sms.new", thread=thread)
+
+    def call(self, state="ringing", number="+1" + "5555550100", name="Mara Lindholm", id="call-1"):
+        self.wire.say("call", id=id, state=state, number=number, name=name, when=int(time.time() * 1000), can=["silence", "decline", "answer"] if state == "ringing" else [])
+
+    def play(self, playing=True, title="Paper Boats", artist="The Invented", album="Nothing Real", at=61000, length=200000, rgb=(230, 90, 70)):
+        self.wire.say("media", id="player-1", app="Music", title=title, artist=artist, album=album, playing=playing, at=at, length=length, can=["play", "pause", "next", "previous", "seek"])
+        self.wire.say("media.art", id="player-1", png=base64.b64encode(png(rgb, 96)).decode())
+
+    def _film(self, m):
+        """Sends the movie in a loop until it is stopped, never more pictures ahead than allowed"""
+        width, height, pictures = self.movie
+        n, began = 0, time.monotonic()
+        self.wire.say("video.on", id=m["id"], what=m["what"], width=width, height=height, turn=0)
+        while self.video == m["id"]:
+            flags, data = pictures[n % len(pictures)]
+            if n - max(self.shown, default=0) > LIMITS["videoBehind"] + 1:
+                time.sleep(0.005)
+                continue
+            n += 1
+            parts = [data[i:i + LIMITS["videoChunk"]] for i in range(0, len(data), LIMITS["videoChunk"])]
+            try:
+                for i, part in enumerate(parts):
+                    self.wire.raw(video_frame(m["id"], n, flags | (LAST if i == len(parts) - 1 else 0), int((time.monotonic() - began) * 1000), part))
+            except OSError:
+                return
+            time.sleep(1 / m["fps"])
 
     def _send(self, m):
         if "sms.send" not in self.can:
@@ -377,6 +635,60 @@ class Phone:
         elif t == "sms.send":
             ok, why = self._send(m)
             w.say("done", re=m["re"], ok=ok, **({"why": why} if why else {}))
+        elif t == "state":
+            self.pc_can = m["can"]
+        elif t == "(file)":
+            self._tell(self.files.data(m["head"], m["data"]))
+        elif t.startswith("file."):
+            self.out.hear(m)
+            self._tell(self.files.hear(m))
+            if t == "file.offer" and m["id"] in self.files.open and self.accept is not None:
+                self._tell(self.files.answer(m["id"], self.accept))
+        elif t == "clip":
+            self.clips.append(m["text"])
+        elif t == "page":
+            if good_page(m["url"]):
+                self.pages.append(m["url"])
+        elif t == "ring":
+            self.rings.append(m["on"])
+            w.say("ringing", on=m["on"])
+        elif t == "media":
+            self.pc_media[m["id"]] = m
+        elif t == "media.art":
+            self.pc_art[m["id"]] = m["png"]
+        elif t == "media.gone":
+            self.pc_media.pop(m["id"], None)
+        elif t == "media.do":
+            self.media_asked.append((m["id"], m["what"], m.get("at")))
+            if m["what"] in ("play", "pause"):
+                self.play(m["what"] == "play")
+        elif t == "call.do":
+            self.calls_done.append((m["id"], m["what"]))
+            w.say("done", re=m["re"], ok=True)
+            if m["what"] != "silence":
+                self.call("active" if m["what"] == "answer" else "ended", id=m["id"])
+        elif t == "focus":
+            self.focus = m["on"]
+        elif t == "video.start":
+            if not self.movie or m["what"] not in self.can:
+                return w.say("done", re=m["re"], ok=False, why="refused")
+            w.say("done", re=m["re"], ok=True)
+            self.video, self.shown = m["id"], [0]
+            threading.Thread(target=self._film, args=(m,), daemon=True).start()
+        elif t == "video.shown":
+            self.shown.append(m["picture"])
+        elif t == "video.stop":
+            self.video = None
+        elif t.startswith("input."):
+            if "screen.control" in self.can and m["id"] == self.video:
+                self.inputs.append(m)
+        elif t == "scan.start":
+            w.say("done", re=m["re"], ok=True)
+            self.out.offer([self.scan], "scan")
+
+    def _tell(self, answers):
+        for a in answers:
+            self.wire.say(**a)
 
     def run(self):
         """Answers until the PC hangs up"""
