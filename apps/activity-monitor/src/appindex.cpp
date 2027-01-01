@@ -270,6 +270,16 @@ QHash<qint64, ProcessIdentity> decide(const std::vector<Process> &processes, con
     for (const Process &p : processes) {
         if (out.contains(p.pid) || p.facts->kind == u"Kernel")
             continue;
+        // the same program as an app above it, in a scope of its own (Electron's children stay behind when the app moves to its own)
+        const AppEntry *above = nullptr;
+        int steps = 64;   // a pid given away while /proc was read could make two processes each other's parent
+        for (const Process *q = all.value(p.ppid); q && !above && steps-- && !p.facts->exe.isEmpty() && q->facts->exe == p.facts->exe; q = all.value(q->ppid))
+            if (const auto i = out.constFind(q->pid); i != out.constEnd() && i->icon != ProcessIcon::System)
+                above = apps.byId(i->appId);
+        if (above) {
+            out.insert(p.pid, {ProcessIcon::Helper, above->id, {}, {}});
+            continue;
+        }
         const QString program = fileName(p.facts->exe);
         const AppEntry *app = program.isEmpty() ? nullptr : apps.byProgram(program);
         if (app && !app->hidden) {

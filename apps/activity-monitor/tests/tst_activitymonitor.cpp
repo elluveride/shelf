@@ -797,6 +797,16 @@ private Q_SLOTS:
         QVERIFY(!who.contains(14) && !who.contains(16));   // plain programs have no icon
         QCOMPARE(int(who[15].icon), int(ProcessIcon::System));
 
+        // Electron: the app has moved to its own scope, its children are still in the one it was started in
+        const ProcessFacts electron = facts("electron", u"/usr/lib/electron/electron"_s, u"app-org.b.Notes-20.scope"_s, 1);
+        const ProcessFacts left = facts("electron", u"/usr/lib/electron/electron"_s, u"app-shelf-notes_desktop-5-1.scope"_s, 2);
+        const auto family = identity::decide({{20, 1, &electron}, {21, 20, &left}, {22, 21, &left}, {23, 1, &left}}, index);
+        QCOMPARE(family[20].name, u"Notes"_s);
+        QCOMPARE(int(family[21].icon), int(ProcessIcon::Helper));
+        QCOMPARE(int(family[22].icon), int(ProcessIcon::Helper));
+        QVERIFY(!family.contains(23));   // somebody else's electron
+        QVERIFY(identity::decide({{30, 31, &left}, {31, 30, &left}}, index).isEmpty());   // each other's parent: it ends all the same
+
         // an app that is installed while the window is open
         QVERIFY(!index.refresh());
         QTest::qWait(20);
