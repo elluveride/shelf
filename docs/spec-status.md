@@ -480,7 +480,8 @@ Where the spec disagrees with itself or with Apple's pictures. Nothing was chang
 files, clipboard, pages, calls, Now Playing, screen, camera, scan. 73 service tests pass under ASan/UBSan and in the unit's sandbox. Open: a
 real phone and real Wi-Fi; Focus and the PC's own players on the phone (only the phone's half is there, its switch is grey).
 
-**A hanging KWin** is ended and replaced (`shelf-kwin-rescue`, [hardware.md](hardware.md)): shown in the VM, never with a real killed channel.
+**A hanging KWin** is ended and replaced (`shelf-kwin-rescue`, [hardware.md](hardware.md)): shown in the VM, and with a real killed channel on 1 January: killed at
+09:24:35, KWin ended at :45, a new one at once; shell, Settings and Phone reconnected, Zen crashed.
 
 Counted on 28 December, with every branch merged up to noon.
 

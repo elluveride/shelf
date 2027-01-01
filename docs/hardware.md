@@ -41,6 +41,8 @@ return early from a synchronous VM_BIND"). On the owner's PC with 7.3.7, KWin, X
 their channel 20 times from 16 to 30 December 2026. That this fix ends it is likely, not proven: there is no way to provoke the fault at will.
 **Not the whole answer (31 Dec 2026):** on 7.3.11 with Mesa 26.3.3, KWin lost its channel again about two hours after the start (fault type 0, as in
 most cases before). The cause is open; 7.3.8 or newer is still the better choice.
+Again on 1 January 2027 at 09:24:35 (7.3.11, fault type 0) while a window was being moved; `shelf-kwin-rescue` replaced KWin after ten seconds.
+The glass had changed its quality 4 s before. Most earlier kills had no such change before them, so that is not the cause by itself.
 
 **The screen is frozen: what to do.** Wait 15 seconds. `shelf-kwin-rescue` waits for the kernel's or Mesa's line about a lost channel of this
 session's KWin, gives it 3 seconds, asks it twice, and ends it if no answer comes; KWin's wrapper starts a new one. At most three times in ten
