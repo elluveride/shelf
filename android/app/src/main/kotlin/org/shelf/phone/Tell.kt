@@ -65,6 +65,8 @@ class Tell(private val hub: Hub) {
 
     /** The question isn't open any more: the PC has taken it back */
     fun settle(id: String) { settles.remove(id)?.invoke() }
+    /** Unpaired: nobody is left who asked */
+    fun settleAll() = settles.keys.toList().forEach(::settle)
 
     private val settles = ConcurrentHashMap<String, () -> Unit>()
     val main = Handler(Looper.getMainLooper())

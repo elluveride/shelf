@@ -74,6 +74,7 @@ class ClipTile : TileService() {
 /** Handoff's counterpart: a page from the one device, offered on the other */
 class Pages(hub: Hub) : Feature(hub, Switch.Pages) {
     override fun words() = listOf("pages")
+    override fun forgotten() { hub.tell.main.post { hub.questions.removeAll { it.id == "page" }; hub.tell.hide("page", Tell.OTHER) } }
 
     override fun hear(m: Message): Boolean {
         if (m.name != "page") return false

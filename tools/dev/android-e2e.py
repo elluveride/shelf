@@ -578,6 +578,8 @@ def unpair_midway(p):
     """A file that broke off with the old PC isn't offered to the next one"""
     home()
     p.files.done.clear()
+    p.say("page", url="https://example.com/old", title="From the old PC")
+    until(lambda: find("Not now"), 8)
     stage("share", "big2.bin")
     tap("Send")
     until(lambda: any(o["data"] for o in p.files.open.values()), 20)
@@ -595,7 +597,7 @@ def unpair_midway(p):
     tap("Connect")
     until(lambda: find("They match"), 10)
     tap("They match")
-    check("paired anew", p.wait("(arrived)", 15), p.ends[-2:])
+    check("paired anew, and no old question in the way", p.wait("(arrived)", 15), p.ends[-2:])
     check("nothing of the old transfer", not p.wait(lambda m: m["t"].startswith("file."), 3) and not find("big2.bin"), (p.heard, words()))
 
 
