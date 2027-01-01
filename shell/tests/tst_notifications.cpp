@@ -137,6 +137,50 @@ private Q_SLOTS:
         QCOMPARE(invoked.size(), 9);
     }
 
+    // what shelf-phone-link mirrors (docs/phone.md)
+    void fromThePhone()
+    {
+        NotificationsModel m(false, nullptr);
+        QStringList recorded;
+        m.setPolicy([&recorded](const QString &key, const QString &name, const QString &icon) {
+            recorded << key + u'|' + name + u'|' + icon;
+            return QVariantMap();
+        });
+        QSignalSpy wanted(&m, &NotificationsModel::phoneWanted);
+        const auto notify = [&m](const char *app, const char *pkg, const char *open = "messages", bool old = false) {
+            return m.notify(QString::fromLatin1(app), 0, QStringLiteral("/run/x/icon.png"), QStringLiteral("t"), {}, {},
+                            {{QStringLiteral("desktop-entry"), QStringLiteral("org.shelf.phone")}, {QStringLiteral("x-shelf-phone"), QString::fromLatin1(pkg)},
+                             {QStringLiteral("x-shelf-phone-name"), QStringLiteral("Galaxy")}, {QStringLiteral("x-shelf-phone-open"), QString::fromLatin1(open)},
+                             {QStringLiteral("x-shelf-center-only"), old}}, -1);
+        };
+        const uint a = notify("WhatsApp", "com.whatsapp");
+        notify("WhatsApp", "com.whatsapp");
+        notify("Bank", "com.bank");
+        QCOMPARE(m.groups().size(), 2);   // a stack for each of its apps
+        QCOMPARE(m.groups().at(0).toMap().value(QStringLiteral("appName")).toString(), QStringLiteral("Bank"));
+        QCOMPARE(m.data(m.index(0), NotificationsModel::PhoneRole).toString(), QStringLiteral("Galaxy"));
+        QCOMPARE(QSet<QString>(recorded.begin(), recorded.end()), QSet<QString>{QStringLiteral("org.shelf.phone|Phone|phone")});   // not which apps it has
+        m.invoke(a, QStringLiteral("default"));
+        QCOMPARE(wanted.takeFirst().at(0).toString(), QStringLiteral("messages"));
+        m.clearAll();
+        notify("WhatsApp", "com.whatsapp", "messages", true);
+        QCOMPARE(m.bannerCount(), 0);
+        QCOMPARE(m.rowCount(), 1);
+        // a Focus that lets this computer's Calendar through: the phone's "Calendar" isn't that one, "Phone" is
+        m.setDoNotDisturb(true);
+        m.setFocusAllowed({QStringLiteral("calendar")});
+        notify("Calendar", "com.evil");
+        QCOMPARE(m.bannerCount(), 0);
+        m.setFocusAllowed({QStringLiteral("org.shelf.phone")});
+        notify("Calendar", "com.calendar");
+        QCOMPARE(m.bannerCount(), 1);
+        for (const char *what : {"", "page:file:///etc/passwd", "page:javascript:x", "page:https://", "page:https://a b", "messages\n", "--grab", "app"})
+            m.invoke(notify("x", "y", what), QStringLiteral("default"));
+        QCOMPARE(wanted.size(), 0);
+        m.invoke(notify("x", "y", "page:https://example.com/a?b"), QStringLiteral("default"));
+        QCOMPARE(wanted.size(), 1);
+    }
+
     void perAppPolicyFromShellSettings()
     {
         QTemporaryDir d;

@@ -95,7 +95,9 @@ C.Popup {
             { text: "Quick Look", enabled: hasSel, run: () => b.quickLook() },
             { sep: true },
             { text: "Tags", enabled: b.canModify, sub: tagMenu },
-            { text: "Ask Jarvis", enabled: hasSel && (b.selectedTargets()[0] || "").startsWith("file:"), run: () => FileOps.askJarvis(b.selectedTargets()) },
+            { text: "Ask Jarvis", enabled: hasSel && (b.selectedTargets()[0] || "").startsWith("file:"), run: () => FileOps.askJarvis(b.selectedTargets()) }],
+            FileOps.phone !== "" ? [{ text: "Send to \u201c" + FileOps.phone + "\u201d", enabled: hasSel && b.selectedTargets().every(u => u.startsWith("file:")) && !(oneEntry && oneEntry.isDir),
+              run: () => FileOps.sendToPhone(b.selectedTargets()) }] : [], [
             { sep: true },
             { text: "Copy" + b.app.quoted(b), enabled: hasSel, run: () => b.copySelection() },
             { text: "Copy as Pathname", enabled: hasSel, run: () => b.copyPaths() }])
@@ -117,6 +119,8 @@ C.Popup {
                     { text: "Open", enabled: hasSel, run: () => b.openSelection() },
                     { text: "Copy", enabled: hasSel, run: () => b.copySelection() },
                     { text: "Copy as Pathname", enabled: hasSel, run: () => b.copyPaths() }]
+                .concat(FileOps.phone !== "" ? [{ text: "Send to \u201c" + FileOps.phone + "\u201d", enabled: hasSel && b.selectedTargets().every(u => u.startsWith("file:")),
+                                                run: () => FileOps.sendToPhone(b.selectedTargets()) }] : [])
         if (kind === "item") return itemCmds
         if (kind === "background") return bgCmds.concat([{ sep: true }], view)
         // toolbar "…" (actions): what the selection allows, then the view toggles

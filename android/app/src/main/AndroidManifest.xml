@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- what Android wants from a service that is there for another device -->
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- everything below is asked for when its feature is turned on -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+
+    <queries>
+        <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
+    </queries>
+
+    <application android:name=".PhoneApp" android:label="Shelf" android:icon="@mipmap/icon" android:theme="@style/Shelf" android:allowBackup="false"
+        android:dataExtractionRules="@xml/nothing" android:fullBackupContent="false" android:supportsRtl="true" android:usesCleartextTraffic="false" tools:targetApi="36">
+
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:configChanges="uiMode|orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|keyboard|keyboardHidden|navigation|locale|layoutDirection" android:windowSoftInputMode="adjustResize">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity>
+
+        <activity android:name=".ShareActivity" android:exported="true" android:theme="@style/Shelf.Clear" android:excludeFromRecents="true" android:taskAffinity="" android:configChanges="uiMode|orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|keyboard|keyboardHidden" android:label="Send to PC">
+            <intent-filter><action android:name="android.intent.action.SEND" /><category android:name="android.intent.category.DEFAULT" /><data android:mimeType="*/*" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.SEND_MULTIPLE" /><category android:name="android.intent.category.DEFAULT" /><data android:mimeType="*/*" /></intent-filter>
+        </activity>
+
+        <activity android:name=".ClipActivity" android:exported="false" android:theme="@style/Shelf.Clear" android:excludeFromRecents="true" android:taskAffinity="" />
+
+        <activity android:name=".ScreenActivity" android:exported="false" android:theme="@style/Shelf.Clear" android:excludeFromRecents="true" android:taskAffinity="" />
+        <activity android:name=".CameraActivity" android:exported="false" android:launchMode="singleTask" android:taskAffinity="org.shelf.phone.camera" android:configChanges="uiMode|orientation|screenSize|smallestScreenSize|screenLayout" />
+        <activity android:name=".ScanActivity" android:exported="false" android:configChanges="uiMode|orientation|screenSize|smallestScreenSize|screenLayout" android:screenOrientation="portrait" />
+
+        <service android:name=".ScreenService" android:exported="false" android:foregroundServiceType="mediaProjection" />
+        <service android:name=".CameraService" android:exported="false" android:foregroundServiceType="camera" />
+        <service android:name=".ControlService" android:exported="true" android:label="Shelf: control from the PC" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/control" />
+        </service>
+        <service android:name=".LinkService" android:exported="false" android:foregroundServiceType="connectedDevice" />
+        <service android:name=".NoteListener" android:exported="true" android:label="Shelf" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+        </service>
+        <service android:name=".ClipTile" android:exported="true" android:icon="@drawable/tile" android:label="Clipboard to PC" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
+
+        <receiver android:name=".Doing" android:exported="false" />
+        <receiver android:name=".Start" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
+        </receiver>
+    </application>
+</manifest>

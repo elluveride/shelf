@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Messages
+GenericName=Text messages
+Comment=Read and answer the texts of your phone
+Exec=shelf-phone --messages
+TryExec=shelf-phone
+Icon=messages
+Terminal=false
+StartupNotify=true
+StartupWMClass=org.shelf.messages
+Categories=Qt;Network;Chat;
+Keywords=sms;text;chat;conversation;phone;

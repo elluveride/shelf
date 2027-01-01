@@ -18,7 +18,7 @@ var rows = [
     {"pane": "general", "label": "About", "section": "", "words": ""},
     {"pane": "general", "label": "Software Update", "section": "", "words": ""},
     {"pane": "general", "label": "Storage", "section": "", "words": ""},
-    {"pane": "general", "label": "AirDrop & Continuity", "section": "", "words": ""},
+    {"pane": "general", "label": "Phone & Continuity", "section": "", "words": "Your Android phone here: notifications, texts, files, calls and its screen."},
     {"pane": "general", "label": "Date & Time", "section": "", "words": ""},
     {"pane": "general", "label": "Language & Region", "section": "", "words": ""},
     {"pane": "general", "label": "Login Items & Extensions", "section": "", "words": ""},

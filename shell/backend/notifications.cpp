@@ -204,14 +204,27 @@ uint NotificationsModel::notify(const QString &appName, uint replacesId, const Q
     static const QRegularExpression page(QStringLiteral("\\A(app|event:[0-9]{1,18}(@[0-9-]{1,20})?)\\z"));
     if (const QString what = hints.value(QStringLiteral("x-shelf-jarvis")).toString(); page.match(what).hasMatch())
         n.jarvis = what;
+    static const QRegularExpression place(QStringLiteral("\\A(messages|phone|downloads|page:https?://[!-~]{1,2048})\\z"));
+    if (const QString what = hints.value(QStringLiteral("x-shelf-phone-open")).toString(); place.match(what).hasMatch())
+        n.phoneOpen = what;
+    const QString phoneApp = hints.value(QStringLiteral("x-shelf-phone")).toString().left(255);
+    if (!phoneApp.isEmpty())
+        n.phone = hints.value(QStringLiteral("x-shelf-phone-name")).toString().left(64);
+    if (!phoneApp.isEmpty() && n.phone.isEmpty())
+        n.phone = QStringLiteral("Phone");
     n.timeoutMs = expireTimeout;
     n.image = imageFromHints(n.id, hints);
     n.time = QDateTime::currentDateTime();
     n.groupKey = hints.value(QStringLiteral("desktop-entry")).toString();
     if (n.groupKey.isEmpty())
         n.groupKey = n.appName;
+    if (!phoneApp.isEmpty())
+        n.groupKey += u':' + phoneApp;   // a stack for each of the phone's apps
     // A Focus (Do Not Disturb or a custom one): straight to Notification Center, except critical ones and its allowed apps
-    n.banner = !m_dnd || n.urgency == 2 || focusLetsThrough(m_focusAllowed, hints.value(QStringLiteral("desktop-entry")).toString(), appName);
+    // (the phone's apps count as one, "Phone": their names come from the phone and mustn't pass for an app of this computer)
+    n.banner = !m_dnd || n.urgency == 2 || focusLetsThrough(m_focusAllowed, hints.value(QStringLiteral("desktop-entry")).toString(), phoneApp.isEmpty() ? appName : QString());
+    if (hints.value(QStringLiteral("x-shelf-center-only")).toBool())   // old news: the phone just came back
+        n.banner = false;
     if (m_bannersHidden)
         n.banner = false;
     // Settings > Notifications > <app>: off = dropped (the id is still returned, as the spec requires); "None" = no
@@ -220,7 +233,8 @@ uint NotificationsModel::notify(const QString &appName, uint replacesId, const Q
     if (m_policy) {
         const QString key = hints.value(QStringLiteral("desktop-entry")).toString().isEmpty()
             ? n.appName : hints.value(QStringLiteral("desktop-entry")).toString();
-        const QVariantMap p = m_policy(key, n.appName, n.appIcon);
+        // Settings keeps the app's name: which apps the phone has is written nowhere
+        const QVariantMap p = phoneApp.isEmpty() ? m_policy(key, n.appName, n.appIcon) : m_policy(key, QStringLiteral("Phone"), QStringLiteral("phone"));
         const QString style = p.value(QStringLiteral("style"), QStringLiteral("banners")).toString();
         n.keepInCenter = p.value(QStringLiteral("center"), true).toBool();
         n.preview = p.value(QStringLiteral("previews"), true).toBool();
@@ -326,10 +340,12 @@ void NotificationsModel::close(uint id, uint reason)
 
 void NotificationsModel::act(const Notification &n, const QString &action)
 {
-    const QString what = action == u"default" ? n.jarvis : QString();   // `n` may be gone after the first signal
+    const QString what = action == u"default" ? n.jarvis : QString(), phone = action == u"default" ? n.phoneOpen : QString();   // `n` may be gone after the first signal
     Q_EMIT actionInvoked(n.id, action);
     if (!what.isEmpty())
         Q_EMIT jarvisWanted(what);
+    if (!phone.isEmpty())
+        Q_EMIT phoneWanted(phone);
 }
 
 void NotificationsModel::invoke(uint id, const QString &action)
@@ -377,7 +393,7 @@ QVariantMap NotificationsModel::itemMap(const Notification &n) const
             {QStringLiteral("appIcon"), n.appIcon}, {QStringLiteral("summary"), n.summary},
             {QStringLiteral("body"), n.body}, {QStringLiteral("actions"), data(ix, ActionsRole)},
             {QStringLiteral("image"), n.image}, {QStringLiteral("time"), n.time}, {QStringLiteral("banner"), n.banner},
-            {QStringLiteral("preview"), n.preview}, {QStringLiteral("replyPlaceholder"), n.replyPlaceholder}};
+            {QStringLiteral("preview"), n.preview}, {QStringLiteral("replyPlaceholder"), n.replyPlaceholder}, {QStringLiteral("phone"), n.phone}};
 }
 
 QVariantList NotificationsModel::groups() const
@@ -490,6 +506,7 @@ QVariant NotificationsModel::data(const QModelIndex &index, int role) const
     case PreviewRole: return n.preview;
     case ReplyPlaceholderRole: return n.replyPlaceholder;
     case GroupKeyRole: return n.groupKey;
+    case PhoneRole: return n.phone;
     }
     return {};
 }
@@ -499,7 +516,7 @@ QHash<int, QByteArray> NotificationsModel::roleNames() const
     return {{IdRole, "notificationId"}, {AppNameRole, "appName"}, {AppIconRole, "appIcon"}, {SummaryRole, "summary"},
             {BodyRole, "body"}, {ActionsRole, "actions"}, {ImageRole, "image"}, {UrgencyRole, "urgency"},
             {BannerRole, "banner"}, {TimeRole, "time"}, {PreviewRole, "preview"}, {ReplyPlaceholderRole, "replyPlaceholder"},
-            {GroupKeyRole, "groupKey"}};
+            {GroupKeyRole, "groupKey"}, {PhoneRole, "phone"}};
 }
 
 #include "notifications.moc"

@@ -73,6 +73,7 @@ public:
     // Runs a program asynchronously; callback(exitCode, stdout). exitCode -1 = couldn't start.
     Q_INVOKABLE void run(const QString &program, const QStringList &args, const QJSValue &callback);
     Q_INVOKABLE void openUrl(const QUrl &url) const;
+    Q_INVOKABLE void openPhone() const;   // the app Phone
 
 Q_SIGNALS:
     void graphicsChanged();

@@ -170,6 +170,7 @@ Item {
                         banner: false
                         preview: slot.modelData.preview
                         replyPlaceholder: slot.modelData.replyPlaceholder
+                        phone: slot.modelData.phone
                         onHeightChanged: if (slot.index === 0) grp.topHeight = height
                         readonly property real g: grp.expanded ? 1 - grp.reveal : 0   // 1 = gathered
                         opacity: (1 - g + g * slot.edgeFade) * (1 - slot.leave)
@@ -231,6 +232,7 @@ Item {
                 banner: false
                 preview: newest.preview !== false
                 replyPlaceholder: newest.replyPlaceholder || ""
+                phone: newest.phone || ""
                 onStackClicked: NotificationsModel.setGroupExpanded(grp.group.key, true)
                 onStackCleared: grp.clearOut(true)
             }

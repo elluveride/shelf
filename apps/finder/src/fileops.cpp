@@ -5,6 +5,7 @@
 #include "foldermodel.h"
 #include "jobui.h"
 #include "../../common/fileurls.h"
+#include "../../common/phonestate.h"
 #include "../../common/undolink.h"   // (not on the include path: apps/common has a windowshadow.h of its own)
 
 #include <K7Zip>
@@ -1694,6 +1695,44 @@ bool FileOps::askJarvis(const QStringList &urls)
     if (reply.type() == QDBusMessage::ReplyMessage)
         return true;
     return QProcess::startDetached(QStringLiteral("shelf-jarvis"), QStringList{QStringLiteral("--ask-files")} + paths);
+}
+
+void FileOps::setPhone(PhoneState *phone)
+{
+    m_phone = phone;
+    connect(phone, &PhoneState::changed, this, &FileOps::phoneChanged);
+    Q_EMIT phoneChanged();
+}
+
+QString FileOps::phone() const
+{
+    return m_phone && m_phone->able(QStringLiteral("files")) ? m_phone->name() : QString();
+}
+
+void FileOps::sendToPhone(const QStringList &urls)
+{
+    QStringList paths;
+    for (const QString &s : urls) {
+        const QUrl u(s);
+        if (!u.isLocalFile())
+            continue;
+        if (QFileInfo(u.toLocalFile()).isDir()) {
+            Q_EMIT failed(QStringLiteral("\u201c%1\u201d is a folder. Compress it first, then send the archive.").arg(displayName(s)));
+            return;
+        }
+        paths.append(u.toLocalFile());
+    }
+    if (paths.isEmpty() || !m_phone)
+        return;
+    const QString name = m_phone->name();
+    m_phone->call(QStringLiteral("SendFiles"), {paths}, [this, name](const QString &, const QString &why) {
+        if (why.isEmpty())
+            return;
+        Q_EMIT failed(why == u"many" ? QStringLiteral("At most 100 files can be sent at a time.")
+                      : why == u"busy" ? QStringLiteral("Other files are still on their way to \u201c%1\u201d. Try again when they are through.").arg(name)
+                      : why == u"unreadable" ? QStringLiteral("One of these files can\u2019t be read.")
+                      : QStringLiteral("The files couldn\u2019t be sent, because \u201c%1\u201d isn\u2019t connected.").arg(name));
+    });
 }
 
 // ---------------------------------------------------------------- compress / extract

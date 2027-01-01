@@ -28,7 +28,8 @@ public:
     static QString glyphForType(uint type, bool powerSupply);
     static void sortDevices(QVariantList &devices);
 
-    QVariantList devices() const { return m_devices; }
+    QVariantList devices() const { return m_phone.isEmpty() ? m_devices : m_devices + QVariantList{m_phone}; }
+    void setPhone(const QVariantMap &row);   // the connected phone (PhoneState::battery), last in the list
     bool available() const { return m_available; }
     Q_INVOKABLE void acquire();
     Q_INVOKABLE void release();
@@ -47,6 +48,7 @@ private:
     bool m_busy = false;
     bool m_connected = false;
     QVariantList m_devices;
+    QVariantMap m_phone;
 };
 
 // Photos: a featured photo from the XDG Pictures folder (recursive, a few levels deep), changing every hour like

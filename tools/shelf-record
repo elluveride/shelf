@@ -43,9 +43,10 @@ NAMES = {"shelf-shell": "Shelf (menu bar, Dock, Spotlight)", "kwin_wayland": "KW
          "shelf-preview": "Preview", "shelf-textedit": "TextEdit", "shelf-quicklook": "Quick Look", "shelf-calculator": "Calculator",
          "shelf-appstore": "App Store", "shelf-activity-monitor": "Activity Monitor", "shelf-archive-utility": "Archive Utility",
          "shelf-screenshot": "Screenshot", "shelf-polkit-agent": "Password alert", "shelf-net-agent": "Network alerts",
+         "shelf-phone": "Phone and Messages", "shelf-phone-link": "Phone connection", "shelf-phone-decode": "Phone screen",
          "shelf-portal": "Open and Save panels", "xdg-desktop-portal-shelf": "Open and Save panels"}
 # the units of a Shelf login a program of Shelf's can run in; anything else is a test (nested sessions, dev builds)
-OWN_UNIT = re.compile(r"^(shelf-(shell|agent|polkit-agent|net-agent)\.service|xdg-desktop-portal-shelf(-relay)?\.service|"
+OWN_UNIT = re.compile(r"^(shelf-(shell|agent|polkit-agent|net-agent|phone)\.service|xdg-desktop-portal-shelf(-relay)?\.service|"
                       r"plasma-kwin_wayland\.service|app-shelf-.*\.(scope|service)|app-org\.shelf\..*|dbus-.*org\.shelf\..*|run-.*\.(scope|service))$")
 
 

@@ -20,6 +20,7 @@ Item {
     required property bool banner
     required property bool preview
     required property string replyPlaceholder
+    required property string phone   // the phone it comes from, "" = this computer
     // Reply (the "inline-reply" action) opens a text field in the card; the surface gives it the keyboard meanwhile
     property bool replying: false
     onReplyingChanged: {
@@ -98,6 +99,17 @@ Item {
                     size: Tokens.notificationCenterCardIcon
                     x: Tokens.notificationCenterCardIconCenter - Tokens.notificationCenterCardTextX - size / 2
                     y: (heading.height + (words.visible ? words.height + 1 : 0) - size) / 2
+                    Rectangle {   // from the phone
+                        objectName: "phoneBadge"
+                        visible: card.phone !== ""
+                        anchors { right: parent.right; bottom: parent.bottom; margins: -Tokens.notificationCenterPhoneBadgeOut }
+                        width: Tokens.notificationCenterPhoneBadge; height: width; radius: width / 2
+                        color: Tokens.notificationCloseFill
+                        border.width: 1; border.color: Tokens.separator
+                        Accessible.role: Accessible.StaticText
+                        Accessible.name: qsTr("From %1").arg(card.phone)
+                        SFSymbol { anchors.centerIn: parent; name: "iphone"; pointSize: Tokens.notificationCenterPhoneGlyph; color: Tokens.labelPrimary }
+                    }
                 }
                 Text {
                     id: title

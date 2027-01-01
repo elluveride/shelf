@@ -1,0 +1,37 @@
+[Unit]
+Description=Shelf's connection to a phone (docs/phone.md)
+PartOf=graphical-session.target
+After=plasma-core.target shelf-shell.service
+ConditionEnvironment=SHELF_SESSION=1
+# Off until somebody turns Phone on in the app, which makes this file: no process and no open port before that
+ConditionPathExists=%E/shelf/phone-on
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+ExecStart=/usr/lib/shelf-phone-link
+Slice=background.slice
+Restart=on-failure
+RestartSec=2
+# 3: it runs already or there is no session bus; 4: its folder can't be written. Trying again won't help
+RestartPreventExitStatus=3 4
+TimeoutStopSec=5sec
+# It reads what strangers send. What it doesn't need, it can't do, whatever gets into it
+NoNewPrivileges=yes
+LimitCORE=0
+MemoryMax=512M
+TasksMax=32
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @keyring @ipc
+SystemCallErrorNumber=EPERM
+UMask=0077
+
+[Install]
+WantedBy=plasma-workspace.target

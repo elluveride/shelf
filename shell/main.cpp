@@ -11,6 +11,7 @@
 #include <QSet>
 #include <QElapsedTimer>
 #include <QMutex>
+#include <QDesktopServices>
 #include <QDir>
 #include <QFile>
 #include <QStandardPaths>
@@ -53,11 +54,14 @@
 #include "backend/jarvis.h"
 #include "backend/minuteclock.h"
 #include "backend/notifications.h"
+#include "backend/phoneclipboard.h"
+#include "phonestate.h"
 #include "backend/recentitems.h"
 #include "backend/screenshots.h"
 #include "backend/settings.h"
 #include "backend/shellstate.h"
 #include "backend/widgets.h"
+#include "backend/widgetsources.h"
 #include "backend/windowthumbs.h"
 #include "backend/statusitems.h"
 #include "backend/surfacememory.h"
@@ -853,6 +857,15 @@ int main(int argc, char *argv[])
             state->setNotificationCenterOpen(false);
             Launch::detached(u"shelf-jarvis"_s, what == u"app" ? QStringList{} : QStringList{u"--event"_s, what.section(u':', 1)});
         });
+        QObject::connect(notes, &NotificationsModel::phoneWanted, state, [state](const QString &what) {
+            state->setNotificationCenterOpen(false);
+            if (what.startsWith(u"page:"))
+                QDesktopServices::openUrl(QUrl(what.sliced(5), QUrl::StrictMode));
+            else if (what == u"downloads")
+                Launch::detached(u"shelf-finder"_s, {QUrl::fromLocalFile(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation)).toString()});
+            else
+                Launch::detached(u"shelf-phone"_s, what == u"messages" ? QStringList{u"--messages"_s} : QStringList{});
+        });
         // Settings > Notifications: record each app that notifies, and apply its per-app options
         auto *settings = ShellSettings::create(nullptr, nullptr);
         notes->setPolicy([settings](const QString &key, const QString &name, const QString &icon) {
@@ -939,6 +952,12 @@ int main(int argc, char *argv[])
             QObject::connect(battery, &BatteryWatch::low, notices, &SystemNotices::lowBattery);
             QObject::connect(battery, &BatteryWatch::fine, notices, &SystemNotices::batteryFine);
         });
+    }
+    // The phone (docs/phone.md): its battery in the widget, and the shared clipboard while that is on
+    if (!p.isSet(grab)) {
+        auto *phone = new PhoneState(&app);
+        new PhoneClipboard(phone, phone);
+        QObject::connect(phone, &PhoneState::changed, phone, [phone] { BatteryDevices::create(nullptr, nullptr)->setPhone(phone->battery()); });
     }
     // Back from sleep: timers stood still meanwhile (wakewatch.h)
     if (!p.isSet(grab)) {
