@@ -652,6 +652,20 @@ class BadPhone(Service):
         self.assertLessEqual(len(shown), 100)
         self.assertLess(len([n for n in CENTER.all if n["title"].startswith("n") and "x-shelf-center-only" not in n["hints"]]), 12)   # banners
 
+    def test_flood_of_confirmations(self):
+        """They have a limit of their own: a fast file's worth is fine, more ends it"""
+        p = self.paired()
+        for i in range(600):
+            p.wire.say("file.got", id=3, file=0, at=i)
+        p.wire.say("state", battery=7, charging=False, system="android", release="16", can=[])
+        self.assertTrue(until(lambda: PHONE.State().get("battery") == 7))
+        try:
+            for i in range(6000):
+                p.wire.say("file.got", id=3, file=0, at=i)
+        except (OSError, ssl.SSLError):
+            pass
+        self.assertTrue(until(lambda: not NOBODY.State()["connected"]))
+
     def test_doesnt_read(self):
         """A phone that never reads: what waits for it stays small"""
         p = self.phone()

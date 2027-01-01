@@ -13,7 +13,6 @@ using namespace Qt::StringLiterals;
 
 enum { Key = 1, Config = 2, Last = 4 };
 static constexpr int kFlushMs = 50, kFps = 30;
-static constexpr double kReserve = 150, kPerSecond = 18;   // a little less than the phone's patience (protocol.json, perSecond and burst)
 
 bool PictureIn::data(const QByteArray &payload, Picture *out)
 {
@@ -46,9 +45,8 @@ bool PictureIn::data(const QByteArray &payload, Picture *out)
 }
 
 Video::Video(PhoneLink *link, QObject *parent)
-    : QObject(parent), m_link(link), m_budget(kReserve)
+    : QObject(parent), m_link(link)
 {
-    m_refill.start();
     m_flush.setSingleShot(true);
     m_flush.setInterval(kFlushMs);
     connect(&m_flush, &QTimer::timeout, this, &Video::flush);
@@ -82,7 +80,6 @@ int Video::start(int re, const QString &what, const QString &side, int most, boo
     m_control = control;
     m_on = m_last = false;
     m_waitKey = true;
-    m_shown = m_told = -1;
     m_points = {};
     m_heard.clear();
     m_in.start(quint32(m_id));
@@ -178,7 +175,7 @@ void Video::window()
         if (t.what == phone::Taken::Broken || name.isEmpty())
             return stop(u"failed"_s);
         if (name == u"video.shown") {
-            m_shown = std::max(m_shown, o[u"picture"].toInteger(-1));
+            m_link->say(name, {{u"id"_s, m_id}, {u"picture"_s, qBound<qint64>(0, o[u"picture"].toInteger(), 4294967295LL)}});
         } else if (name == u"video.key") {
             m_waitKey = true;
             m_link->say(name, {{u"id"_s, m_id}});
@@ -199,11 +196,10 @@ void Video::window()
             QJsonObject f{{u"id"_s, m_id}, {name == u"input.key" ? u"what"_s : u"text"_s, name == u"input.key" ? o[u"what"] : o[u"text"]}};
             f[u"t"_s] = name;
             if (phone::check(phone::Side::Pc, QJsonDocument(f).toJson(QJsonDocument::Compact)).result == phone::Checked::Ok) {
-                m_budget -= 1;
                 m_link->say(name, f);
             }
         }
-        if (!m_flush.isActive())
+        if (!m_flush.isActive() && (!m_points.isEmpty() || m_last))
             m_flush.start();
     }
 }
@@ -212,25 +208,15 @@ void Video::flush()
 {
     if (!m_window)
         return;
-    m_budget = std::min(kReserve, m_budget + m_refill.restart() * kPerSecond / 1000.0);
-    // where the finger is matters more than which picture was seen; an end of a stroke must arrive
-    while ((!m_points.isEmpty() || m_last) && m_stroke > 0 && (m_budget >= 1 || m_last)) {
+    while ((!m_points.isEmpty() || m_last) && m_stroke > 0) {
         QJsonArray now;
         while (now.size() < 64 && !m_points.isEmpty())
             now.append(m_points.takeAt(0));
         const bool last = m_last && m_points.isEmpty();
-        m_budget -= 1;
         m_link->say(u"input.stroke"_s, {{u"id"_s, m_id}, {u"stroke"_s, m_stroke}, {u"points"_s, now}, {u"last"_s, last}});
         if (last) {
             m_last = false;
             break;
         }
     }
-    if (m_shown > m_told && m_budget >= 1) {
-        m_budget -= 1;
-        m_told = m_shown;
-        m_link->say(u"video.shown"_s, {{u"id"_s, m_id}, {u"picture"_s, m_told}});
-    }
-    if (!m_points.isEmpty() || m_shown > m_told)
-        m_flush.start();
 }

@@ -30,7 +30,7 @@ public:
     explicit PhoneScreen(QQuickItem *parent = nullptr);
     ~PhoneScreen() override;
 
-    QSize pictureSize() const { return m_size; }
+    QSize pictureSize() const { return m_turn % 2 ? m_size.transposed() : m_size; }
     bool showing() const { return !m_picture.isNull(); }
     bool waiting() const { return m_socket && m_picture.isNull(); }
     QString why() const { return m_why; }
@@ -79,7 +79,8 @@ private:
     QQueue<Picture> m_queue;
     bool m_decoding = false, m_control = false, m_waitKey = true;
     quint32 m_number = 0;
-    QSize m_size;
+    QSize m_size;       // as it comes
+    int m_turn = 0;     // quarter turns clockwise that put it upright
     QImage m_picture;
     bool m_fresh = false;
     QString m_why;

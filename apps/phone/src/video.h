@@ -47,7 +47,7 @@ public:
 private:
     void window();   // what the window says
     void toWindow(const QByteArray &frame);
-    void flush();
+    void flush();   // the finger
     PhoneLink *m_link;
     QPointer<QLocalSocket> m_window;
     PictureIn m_in;
@@ -55,9 +55,6 @@ private:
     QString m_what;
     int m_id = 0, m_re = 0, m_stroke = 0;
     bool m_on = false, m_control = false, m_waitKey = true, m_last = false;
-    qint64 m_shown = -1, m_told = -1;
     QJsonArray m_points;
-    double m_budget = 0;
-    QElapsedTimer m_refill;
     QTimer m_flush;
 };

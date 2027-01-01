@@ -12,7 +12,7 @@ namespace phone
 {
 
 struct Limits {
-    int version, port, frameNew, frame, depth, perSecond, burst, strangers, seconds, pairSeconds, pairTries;
+    int version, port, frameNew, frame, depth, perSecond, burst, acksPerSecond, acksBurst, strangers, seconds, pairSeconds, pairTries;
     int fileChunk, fileWindow, fileOffers, fileAskSeconds, fileKeepSeconds;
     int videoChunk, videoPicture, videoBehind, videoPerSecond;
 };
@@ -50,6 +50,7 @@ struct Checked {
     QJsonObject fields;   // only those the message may have
 };
 Checked check(Side side, const QByteArray &payload);
+bool isAck(const QString &name);          // comes as fast as files and pictures go, so it has a limit of its own
 bool forStrangers(const QString &name);   // allowed before the phone is known
 
 QByteArray hash(const QByteArray &certificateDer);

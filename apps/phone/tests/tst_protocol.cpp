@@ -13,6 +13,7 @@
 #include "link.h"
 #include "notes.h"
 #include "protocol.h"
+#include "video.h"
 
 using namespace Qt::StringLiterals;
 
@@ -29,7 +30,7 @@ private Q_SLOTS:
         QVERIFY(f.open(QIODevice::ReadOnly));
         m_v = QJsonDocument::fromJson(f.readAll()).object();
         // a kind of vector nobody here looks at would pass silently
-        const QStringList known = {u"$comment"_s, u"pairing"_s, u"links"_s, u"frames"_s, u"messages"_s, u"smsParts"_s, u"heads"_s, u"headSizes"_s, u"names"_s, u"pages"_s, u"transfers"_s /* test_link.py */};
+        const QStringList known = {u"$comment"_s, u"pairing"_s, u"links"_s, u"frames"_s, u"messages"_s, u"smsParts"_s, u"heads"_s, u"headSizes"_s, u"names"_s, u"pages"_s, u"transfers"_s /* test_link.py */, u"films"_s};
         for (const QString &k : m_v.keys())
             QVERIFY2(known.contains(k), qPrintable(k));
     }
@@ -129,6 +130,31 @@ private Q_SLOTS:
                     QCOMPARE(double(got->ms), want[u"ms"].toDouble());
                 }
             }
+        }
+    }
+    void films()   // pictures before a decoder sees them
+    {
+        const QJsonArray all = m_v[u"films"].toArray();
+        QVERIFY(all.size() > 5);
+        for (const QJsonValue f : all) {
+            PictureIn in;
+            in.start(quint32(f[u"video"].toInt()));
+            const QJsonArray pieces = f[u"pieces"].toArray(), gives = f[u"gives"].toArray();
+            bool bad = false;
+            for (int i = 0; i < pieces.size() && !bad; ++i) {
+                QByteArray p(13, '\0');
+                qToBigEndian(quint32(pieces[i][0].toInt()), p.data());
+                qToBigEndian(quint32(pieces[i][1].toInt()), p.data() + 4);
+                p[8] = char(pieces[i][2].toInt());
+                PictureIn::Picture out;
+                bad = !in.data(p + QByteArray(pieces[i][3].toInt(), 'v'), &out);
+                QCOMPARE(bad, i >= gives.size());
+                if (!bad) {
+                    QCOMPARE(out.whole, !gives[i].isNull());
+                    QCOMPARE(int(out.data.size()), gives[i].toInt());
+                }
+            }
+            QVERIFY2(bad == f[u"bad"].toBool(), qPrintable(f[u"about"].toString()));
         }
     }
     void noise()   // whatever comes in, the answer is ok, unknown or bad, never a crash

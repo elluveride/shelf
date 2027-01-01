@@ -134,8 +134,9 @@ void PhoneScreen::read()
                 return end(u"failed"_s);
             closeDecoder();   // it has memory of the old size
             m_size = size;
+            m_turn = o[u"turn"].toInt() & 3;
             openDecoder();
-            if (m_what == u"camera" && m_socket && !m_camera.open(m_cameraName, size))
+            if (m_what == u"camera" && m_socket && !m_camera.open(m_cameraName, pictureSize()))
                 return end(u"pipewire"_s);
             Q_EMIT sizeChanged();
         }
@@ -240,6 +241,8 @@ void PhoneScreen::decoded()
         const bool first = m_picture.isNull();
         // a copy: the memory belongs to the decoder, which may be anybody by now
         m_picture = QImage(static_cast<const uchar *>(m_memory), m_size.width(), m_size.height(), m_size.width() * 4, QImage::Format_RGB32).copy();
+        if (m_turn)
+            m_picture = m_picture.transformed(QTransform().rotate(90 * m_turn));
         m_fresh = true;
         update();
         m_camera.push(m_picture);

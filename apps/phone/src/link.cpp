@@ -27,7 +27,7 @@ struct PhoneLink::Peer {
     QString name;
     QTimer patience;          // a stranger's, or the wait for a pong
     QElapsedTimer refill, heard;
-    double messages = limits().burst;
+    double messages = limits().burst, acks = limits().acksBurst;
     bool greeted = false, known = false, leaving = false, asked = false;
 };
 
@@ -234,13 +234,15 @@ void PhoneLink::read(Peer *p)
             Q_EMIT data(t.kind, t.payload);
             continue;
         }
-        const double full = limits().burst;
-        p->messages = std::min(full, p->messages + p->refill.restart() * limits().perSecond / 1000.0) - 1;
-        if (p->messages < 0)
+        const phone::Checked m = t.what == phone::Taken::Broken || t.kind != phone::JsonFrame ? phone::Checked() : phone::check(phone::Side::Phone, t.payload);
+        const double passed = p->refill.restart() / 1000.0;
+        p->messages = std::min(double(limits().burst), p->messages + passed * limits().perSecond);
+        p->acks = std::min(double(limits().acksBurst), p->acks + passed * limits().acksPerSecond);
+        if ((p->known && m.result == phone::Checked::Ok && phone::isAck(m.name) ? p->acks : p->messages) < 1)
             return farewell(p, u"limit"_s);
-        if (t.what == phone::Taken::Broken || t.kind != phone::JsonFrame || p->hash.isEmpty())
+        (p->known && m.result == phone::Checked::Ok && phone::isAck(m.name) ? p->acks : p->messages) -= 1;
+        if (p->hash.isEmpty())
             return farewell(p, u"bad-message"_s);
-        const phone::Checked m = phone::check(phone::Side::Phone, t.payload);
         if (m.result == phone::Checked::Bad)
             return farewell(p, u"bad-message"_s);
         p->heard.restart();

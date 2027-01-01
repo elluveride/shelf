@@ -146,6 +146,7 @@ const Limits &limits()
         const QJsonObject o = spec()[u"limits"].toObject();
         const auto n = [&o](QLatin1StringView k) { return o[k].toInt(); };
         return Limits{spec()[u"version"].toInt(), spec()[u"port"].toInt(), n("frameNew"_L1), n("frame"_L1), n("depth"_L1), n("perSecond"_L1), n("burst"_L1),
+                      n("acksPerSecond"_L1), n("acksBurst"_L1),
                       n("strangers"_L1), n("seconds"_L1), n("pairSeconds"_L1), n("pairTries"_L1),
                       n("fileChunk"_L1), n("fileWindow"_L1), n("fileOffers"_L1), n("fileAskSeconds"_L1), n("fileKeepSeconds"_L1),
                       n("videoChunk"_L1), n("videoPicture"_L1), n("videoBehind"_L1), n("videoPerSecond"_L1)};
@@ -218,6 +219,11 @@ Checked check(Side side, const QByteArray &payload)
     if (!fields(may.toObject(), doc.object(), out))
         return {};
     return {Checked::Ok, name, out};
+}
+
+bool isAck(const QString &name)
+{
+    return spec()[u"acks"].toArray().contains(name);
 }
 
 bool forStrangers(const QString &name)
