@@ -44,7 +44,7 @@ Item {
         Text { text: "Information"; font: Tokens.headlineStyleFont; color: Tokens.labelPrimary }
         Rectangle { width: parent.width; height: 1; color: Tokens.finderDivider }
         Repeater {
-            model: [["Created", pp.info.created], ["Modified", pp.info.modified], ["Where", pp.info.where]]
+            model: [["Created", "created"], ["Modified", "modified"], ["Where", "where"]]   // the rows stay, their texts change
             Item {
                 required property var modelData
                 width: parent.width; height: Math.max(k.height, v.height) + 6
@@ -54,7 +54,7 @@ Item {
                     anchors.right: parent.right
                     width: parent.width - 80
                     horizontalAlignment: Text.AlignRight
-                    text: parent.modelData[1] || "--"
+                    text: pp.info[parent.modelData[1]] || "--"
                     font: Tokens.subheadlineStyleFont; color: Tokens.labelPrimary
                     wrapMode: Text.Wrap
                 }

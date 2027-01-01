@@ -18,7 +18,13 @@ FocusScope {
         const r = activeModel.indexOfUrl(urls[0])
         return r >= 0 ? activeModel.get(r) : null
     }
-    readonly property bool showPreview: !!selectedEntry && !selectedEntry.isDir
+    readonly property bool showPreview: !!previewed && !previewed.isDir
+    // What the preview column shows. It waits while an arrow key is held down: a preview for every file on the way is several times the
+    // work of a frame
+    property var previewed: null
+    onSelectedEntryChanged: if (!hurrying) previewed = selectedEntry
+    property bool hurrying: false
+    onHurryingChanged: if (!hurrying) previewed = selectedEntry
 
     readonly property var path: chain(browser.columnRoot, browser.location)
     function chain(columnRoot, location) {
@@ -102,7 +108,7 @@ FocusScope {
             Loader {
                 anchors.fill: parent
                 active: cv.showPreview
-                sourceComponent: PreviewPane { entry: cv.selectedEntry }
+                sourceComponent: PreviewPane { entry: cv.previewed }
             }
         }
         delegate: Item {
@@ -210,9 +216,9 @@ FocusScope {
                             onCanceled: cv.browser.cancelRename()
                         }
                     }
-                    TagDots {
-                        visible: !r.editing && shown.length > 0
-                        tags: r.tags
+                    Loader {
+                        active: !r.editing && r.tags.length > 0
+                        sourceComponent: TagDots { tags: r.tags }
                         anchors.right: parent.right; anchors.rightMargin: Tokens.finderColumnRowInset + 18
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -292,6 +298,7 @@ FocusScope {
         rest.stop()
         const url = passing
         passing = ""
+        hurrying = false
         if (url === "" || !activeModel || activeColumn >= cols.count || browser.selectionCount !== 1 || !browser.isSelected(url)) return
         const row = activeModel.indexOfUrl(url)
         if (row >= 0 && activeModel.isDirAt(row)) clickRow(activeColumn, cols.get(activeColumn).url, url, true, { modifiers: 0, button: Qt.LeftButton })
@@ -322,14 +329,15 @@ FocusScope {
         const m = cv.activeModel
         if (!m || row < 0 || row >= m.count) return
         const url = m.urlAt(row), dir = m.isDirAt(row)
+        if (repeats) { hurrying = true; rest.restart() }
         clickRow(activeColumn, cols.get(activeColumn).url, url, dir && !repeats, { modifiers: 0, button: Qt.LeftButton })
-        if (dir && repeats) { passing = url; rest.restart() }
+        if (dir && repeats) passing = url
         revealRow(row)
     }
     Keys.onPressed: (e) => {
         const m = cv.activeModel
         if (!m) return
-        if (passing !== "" && !e.isAutoRepeat) settle()
+        if (hurrying && !e.isAutoRepeat) settle()
         const cur = browser.cursorRow()
         const plain = !(e.modifiers & (Qt.MetaModifier | Qt.AltModifier | Qt.ControlModifier))
         const page = Math.max(1, Math.floor(cv.height / Tokens.finderColumnRowHeight) - 1)

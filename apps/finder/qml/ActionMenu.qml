@@ -40,6 +40,7 @@ C.Popup {
 
     function popupAt(px, py, k) {
         kind = k
+        live = true
         x = Math.min(px, browser.width - implicitWidth - 8)
         y = py
         open()
@@ -49,7 +50,9 @@ C.Popup {
                                       ["Green", Tokens.finderTagGreen], ["Blue", Tokens.finderTagBlue], ["Purple", Tokens.finderTagPurple],
                                       ["Gray", Tokens.finderTagGray]]
     readonly property bool hasSel: b.selectionCount > 0
+    property bool live: false   // its rows exist while it is open: made anew with every step of the selection they took most of a frame's time
     readonly property var entries: {
+        if (!live) return []
         const by = b.app.sortKeys
         const sortMenu = by.map(k => ({ text: k[1], checked: b.sortRole === k[0] && !b.placed, run: () => b.setSort(k[0]) }))
             .concat([{ sep: true },
@@ -160,7 +163,7 @@ C.Popup {
         aim.reset(); waiting = -1
         subMenu.open()
     }
-    onClosed: subMenu.close()
+    onClosed: { subMenu.close(); live = false }
     // a click in another window or on the desktop closes a menu (macOS); this one is part of the window, so nothing else tells it
     readonly property bool windowActive: browser ? browser.Window.active : false
     onWindowActiveChanged: if (!windowActive) close()
