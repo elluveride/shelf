@@ -21,63 +21,77 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools/dev"))
 import fakephone as f  # noqa: E402
 
-import dbus  # noqa: E402
-import dbus.mainloop.glib  # noqa: E402
-import dbus.service  # noqa: E402
-from gi.repository import GLib  # noqa: E402
+import warnings  # noqa: E402
+from gi.repository import Gio, GLib  # noqa: E402
 
+warnings.simplefilter("ignore", ResourceWarning)
 LINK = sys.argv.pop(1)
 if "/run/user/" in os.environ["DBUS_SESSION_BUS_ADDRESS"]:
     sys.exit("only on a private bus: dbus-run-session -- test_link.py ...")
-dbus.mainloop.glib.threads_init()
-dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
-LOOP = GLib.MainLoop()
-threading.Thread(target=LOOP.run, daemon=True).start()
+threading.Thread(target=GLib.MainLoop().run, daemon=True).start()
 
 
-def bus():
-    return dbus.bus.BusConnection(os.environ["DBUS_SESSION_BUS_ADDRESS"])
+def bus(name=None):
+    c = Gio.DBusConnection.new_for_address_sync(os.environ["DBUS_SESSION_BUS_ADDRESS"], Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
+    c.set_exit_on_close(False)
+    if name:
+        c.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName", GLib.Variant("(su)", (name, 4)), None, 0, 5000, None)
+    return c
 
 
-class Center(dbus.service.Object):
+class Refused(Exception):
+    def __init__(self, e):
+        self.name = Gio.DBusError.get_remote_error(e) or ""
+        super().__init__(e.message.removeprefix(f"GDBus.Error:{self.name}: "))
+
+
+def call(con, name, path, interface, method, signature="()", args=(), timeout=25):
+    try:
+        out = con.call_sync(name, path, interface, method, GLib.Variant(signature, args), None, Gio.DBusCallFlags.NO_AUTO_START, int(timeout * 1000), None).unpack()
+    except GLib.Error as e:
+        raise Refused(e) from None
+    return out[0] if out else None
+
+
+class Center:
     """A notification server that keeps what it is told"""
     I = "org.freedesktop.Notifications"
+    XML = """<node><interface name="org.freedesktop.Notifications">
+      <method name="Notify"><arg type="s" direction="in"/><arg type="u" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/>
+        <arg type="as" direction="in"/><arg type="a{sv}" direction="in"/><arg type="i" direction="in"/><arg type="u" direction="out"/></method>
+      <method name="CloseNotification"><arg type="u" direction="in"/></method></interface></node>"""
 
     def __init__(self):
-        self.b = bus()
-        self.name = dbus.service.BusName(self.I, self.b)
-        super().__init__(self.b, "/org/freedesktop/Notifications")
         self.now, self.next, self.all = {}, 1, []
+        self.b = bus(self.I)
+        self.b.register_object("/org/freedesktop/Notifications", Gio.DBusNodeInfo.new_for_xml(self.XML).interfaces[0], self._called, None, None)
 
-    @dbus.service.method(I, in_signature="susssasa{sv}i", out_signature="u")
-    def Notify(self, app, old, icon, title, body, actions, hints, timeout):
-        i = int(old) if old in self.now else self.next
+    def _called(self, con, sender, path, interface, method, args, invocation):
+        a = args.unpack()
+        if method == "CloseNotification":
+            if self.now.pop(a[0], None):
+                self.signal("NotificationClosed", "(uu)", (a[0], 3))
+            return invocation.return_value(None)
+        app, old, icon, title, body, actions, hints, timeout = a
+        i = old if old in self.now else self.next
         self.next = max(self.next, i) + 1
-        self.now[i] = {"id": i, "app": str(app), "icon": str(icon), "title": str(title), "body": str(body), "actions": [str(a) for a in actions], "timeout": int(timeout),
-                       "hints": {str(k): (bool(v) if isinstance(v, dbus.Boolean) else str(v)) for k, v in hints.items()}}
+        self.now[i] = {"id": i, "app": app, "icon": icon, "title": title, "body": body, "actions": actions, "timeout": timeout, "hints": hints}
         self.all.append(self.now[i])
-        return dbus.UInt32(i)
+        invocation.return_value(GLib.Variant("(u)", (i,)))
 
-    @dbus.service.method(I, in_signature="u")
-    def CloseNotification(self, i):
-        if self.now.pop(int(i), None):
-            self.NotificationClosed(i, 3)
-
-    @dbus.service.signal(I, signature="uu")
-    def NotificationClosed(self, i, why): pass
-
-    @dbus.service.signal(I, signature="us")
-    def ActionInvoked(self, i, action): pass
-
-    @dbus.service.signal(I, signature="us")
-    def NotificationReplied(self, i, text): pass
+    def signal(self, name, signature, args):
+        self.b.emit_signal(None, "/org/freedesktop/Notifications", self.I, name, GLib.Variant(signature, args))
 
     def dismiss(self, i, why=2):
         self.now.pop(i, None)
-        self.NotificationClosed(dbus.UInt32(i), dbus.UInt32(why))
+        self.signal("NotificationClosed", "(uu)", (i, why))
 
     def press(self, i, action):
-        self.ActionInvoked(dbus.UInt32(i), action)
+        self.signal("ActionInvoked", "(us)", (i, action))
+        self.dismiss(i)
+
+    def reply(self, i, text):
+        self.signal("NotificationReplied", "(us)", (i, text))
         self.dismiss(i)
 
     def find(self, **want):
@@ -87,24 +101,38 @@ class Center(dbus.service.Object):
 CENTER = Center()
 SIGNALS = []
 LISTEN = bus()
-LISTEN.add_signal_receiver(lambda *a, member=None, **k: SIGNALS.append((member, [str(x) for x in a])), dbus_interface="org.shelf.Phone1", member_keyword="member")
+LISTEN.signal_subscribe(None, "org.shelf.Phone1", None, "/Phone", None, 0, lambda c, sender, path, i, member, args: SIGNALS.append((member, [str(x) for x in args.unpack()])))
+
+
+def has(name):
+    return call(LISTEN, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner", "(s)", (name,))
 
 
 class App:
     """One of Shelf's programs: owns its name while it calls"""
+    SIGNATURES = {"AnswerCode": "(sb)", "SetFeature": "(sb)", "Threads": "(i)", "Messages": "(sxi)", "SendText": "(sss)", "SendFiles": "(as)", "AnswerFiles": "(ub)", "StopFiles": "(u)",
+                  "Copied": "(s)", "SendPage": "(ss)", "Ring": "(b)"}
 
     def __init__(self, name):
-        self.b = bus()
-        self.name = dbus.service.BusName(name, self.b) if name else None
+        self.b = bus(name)
 
     def __getattr__(self, method):
-        def call(*args, timeout=25):
-            out = self.b.call_blocking("org.shelf.Phone1", "/Phone", "org.shelf.Phone1", method, None, args, timeout=timeout)
+        def go(*args, timeout=25):
+            out = call(self.b, "org.shelf.Phone1", "/Phone", "org.shelf.Phone1", method, self.SIGNATURES.get(method, "()"), args, timeout)
             return json.loads(out) if isinstance(out, str) and out[:1] == "{" else out
-        return call
+        return go
 
 
 PHONE, TEXTS, SHELL, FINDER, NOBODY = (App(n) for n in ("org.shelf.PhoneApp", "org.shelf.Messages", "org.shelf.Shell", "org.shelf.Finder", None))
+
+
+def cut(p):
+    """The phone is out of reach, all at once"""
+    try:
+        p.wire.sock.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass
+    p.wire.close()
 
 
 def until(test, secs=8):
@@ -140,19 +168,19 @@ class Service(unittest.TestCase):
     def run_link(self):
         with open(self.log, "ab") as log:
             self.p = subprocess.Popen([LINK], env=self.env, stdout=log, stderr=log)
-        self.assertTrue(until(lambda: LISTEN.name_has_owner("org.shelf.Phone1")), self.log.read_text())
+        self.assertTrue(until(lambda: has("org.shelf.Phone1")), self.log.read_text())
 
     def end_link(self):
         if self.p.poll() is None:
             self.p.terminate()
         code = self.p.wait(10)
-        self.assertIn(code, (0, -15), self.log.read_text())
-        until(lambda: not LISTEN.name_has_owner("org.shelf.Phone1"))
+        self.assertEqual(code, 0, self.log.read_text())
+        until(lambda: not has("org.shelf.Phone1"))
 
     def tearDown(self):
         for p in self.phones:
             if p.wire:
-                p.wire.close()
+                cut(p)
         self.end_link()
         log = self.log.read_text()
         for word in ("Mara", "Lindholm", "555", "Galaxy", "boat", "bread"):   # who and what never gets into the log
@@ -163,7 +191,9 @@ class Service(unittest.TestCase):
     # -- helpers
     def link(self):
         PHONE.StartPairing()
-        return PHONE.Pairing()["link"]
+        link = PHONE.Pairing()["link"]
+        self._port = f.read_link(link, loopback=True)[0]
+        return link
 
     def phone(self, name="phone", **kw):
         p = f.Phone(self.home / "phones" / name, **kw)
@@ -186,18 +216,21 @@ class Service(unittest.TestCase):
     def port(self):
         if not hasattr(self, "_port"):
             PHONE.StartPairing()
-            self._port = f.read_link(PHONE.Pairing()["link"], loopback=True)[0]
+            self.link()
             PHONE.StopPairing()
         return self._port
 
-    def closed(self, wire, why=None, secs=6):
-        """The PC hangs up, and says why if it can"""
+    def closed(self, wire, why=None, secs=6, wait=True):
+        """The PC hangs up, and says why if it can; wait=False believes its goodbye"""
         said = None
         try:
             while True:
                 m = wire.hear(secs)
                 if m["t"] == "bye":
                     said = m["why"]
+                    if not wait:
+                        wire.close()
+                        return said
         except EOFError:
             pass
         except TimeoutError:
@@ -207,11 +240,11 @@ class Service(unittest.TestCase):
         return said
 
     def refused(self, call, *args, name="org.shelf.Phone1.Error", why=None):
-        with self.assertRaises(dbus.DBusException) as e:
+        with self.assertRaises(Refused) as e:
             call(*args)
-        self.assertEqual(e.exception.get_dbus_name(), name)
+        self.assertEqual(e.exception.name, name)
         if why:
-            self.assertEqual(e.exception.get_dbus_message(), why)
+            self.assertEqual(str(e.exception), why)
 
 
 class Switch(unittest.TestCase):
@@ -219,7 +252,7 @@ class Switch(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             r = subprocess.run([LINK], env={**os.environ, "HOME": d, "XDG_CONFIG_HOME": d, "XDG_DATA_HOME": d + "/data", "XDG_RUNTIME_DIR": d}, capture_output=True, timeout=10)
             self.assertEqual(r.returncode, 0)
-            self.assertFalse(LISTEN.name_has_owner("org.shelf.Phone1"))
+            self.assertFalse(has("org.shelf.Phone1"))
             self.assertFalse(Path(d + "/data").exists())
 
 
@@ -237,7 +270,7 @@ class Pairing(Service):
         pc = json.loads(p.known.read_text())["pc"]
         self.end_link()
         self.assertTrue(until(lambda: p.ended))
-        self.env["SHELF_PHONE_PORT"] = str(p.wire.sock.getpeername()[1] if False else json.loads(p.known.read_text())["port"])
+        self.env["SHELF_PHONE_PORT"] = str(json.loads(p.known.read_text())["port"])
         self.run_link()
         p.again(json.loads(p.known.read_text())["port"])
         p.start()
@@ -547,7 +580,7 @@ class BadPhone(Service):
                 for bad in bads:
                     w = self.again(p)
                     w.say(name, **bad)
-                    self.assertEqual(self.closed(w), "bad-message", (name, field, str(bad)[:80]))
+                    self.assertEqual(self.closed(w, wait=False), "bad-message", (name, field, str(bad)[:80]))
                     tried += 1
         self.assertGreater(tried, 300)
         self.assertIsNone(self.p.poll())
@@ -601,7 +634,7 @@ class BadPhone(Service):
         for i in range(400):
             try:
                 TEXTS.Threads(10, timeout=0.05)
-            except dbus.DBusException:
+            except Refused:
                 pass
         rss = int(re.search(r"VmRSS:\s+(\d+)", Path(f"/proc/{self.p.pid}/status").read_text())[1])
         self.assertLess(rss, 120_000)
@@ -617,12 +650,12 @@ class BadPhone(Service):
         p.pair(self.link())
         out = []
 
-        def call():
+        def ask():
             try:
                 out.append(TEXTS.Messages("1", 2**50, 10))
-            except dbus.DBusException as e:
-                out.append(e.get_dbus_message())
-        t = threading.Thread(target=call)
+            except Refused as e:
+                out.append(str(e))
+        t = threading.Thread(target=ask)
         t.start()
         m = p.wire.want("sms.messages.get")
         p.wire.say("sms.threads", re=m["re"], threads=[], more=False)
@@ -645,8 +678,7 @@ class Notes(Service):
         p.note("a", "com.whatsapp", "Mara Lindholm", "and this", reply=True)
         self.assertTrue(until(lambda: CENTER.find(body="and this")))
         self.assertEqual(CENTER.find(body="and this")["id"], n["id"])
-        CENTER.NotificationReplied(dbus.UInt32(n["id"]), "on my way")
-        CENTER.dismiss(n["id"])
+        CENTER.reply(n["id"], "on my way")
         self.assertTrue(until(lambda: p.replies))
         self.assertEqual((p.replies, p.dismissed), ([("a", "on my way")], []))
 
@@ -690,7 +722,7 @@ class Notes(Service):
         self.assertEqual(n["actions"], ["answer", "Answer", "decline", "Decline", "silence", "Silence"])
         CENTER.press(n["id"], "decline")
         self.assertTrue(until(lambda: p.calls_done == [("call-1", "decline")]))
-        p.call(id="call-2", name=None and "", number="+1555")if False else p.wire.say("call", id="call-2", state="ringing", when=1, can=[])
+        p.wire.say("call", id="call-2", state="ringing", when=1, can=[])
         n = until(lambda: CENTER.find(title="Unknown Caller"))
         self.assertEqual(n["actions"], [])
         p.wire.say("call", id="call-2", state="ended", when=1, can=[])
@@ -727,15 +759,15 @@ class Texts(Service):
         p.pair(self.link())
         out = []
 
-        def call():
+        def ask():
             try:
                 TEXTS.Threads(5)
-            except dbus.DBusException as e:
-                out.append(e.get_dbus_message())
-        t = threading.Thread(target=call)
+            except Refused as e:
+                out.append(str(e))
+        t = threading.Thread(target=ask)
         t.start()
         p.wire.want("sms.threads.get")
-        p.wire.close()
+        cut(p)
         t.join(5)
         self.assertEqual(out, ["gone"])
         self.refused(TEXTS.Threads, 5, why="gone")
@@ -744,12 +776,12 @@ class Texts(Service):
         """Other programs on the bus"""
         p = self.paired()
         denied = "org.freedesktop.DBus.Error.AccessDenied"
-        for call, args in (("Threads", (5,)), ("Messages", ("1", 2**50, 5)), ("SendText", ("i", "+1", "x")), ("StartPairing", ()), ("Pairing", ()), ("StopPairing", ()), ("AnswerCode", ("1", True)),
-                           ("Unpair", ()), ("SetFeature", ("files", False)), ("Quit", ()), ("SendFiles", (["/etc/hostname"],)), ("Transfers", ()), ("AnswerFiles", (dbus.UInt32(2), True)),
-                           ("StopFiles", (dbus.UInt32(2),)), ("Copied", ("x",)), ("TakeClip", ()), ("SendPage", ("https://example.com/", "")), ("Ring", (True,)), ("Scan", ())):
-            for who in {NOBODY, {"Threads": PHONE, "Messages": PHONE, "SendText": SHELL, "Copied": PHONE, "TakeClip": PHONE}.get(call, TEXTS)}:
-                with self.subTest(call=call):
-                    self.refused(getattr(who, call), *args, name=denied)
+        for method, args in (("Threads", (5,)), ("Messages", ("1", 2**50, 5)), ("SendText", ("i", "+1", "x")), ("StartPairing", ()), ("Pairing", ()), ("StopPairing", ()), ("AnswerCode", ("1", True)),
+                           ("Unpair", ()), ("SetFeature", ("files", False)), ("Quit", ()), ("SendFiles", (["/etc/hostname"],)), ("Transfers", ()), ("AnswerFiles", ((2), True)),
+                           ("StopFiles", ((2),)), ("Copied", ("x",)), ("TakeClip", ()), ("SendPage", ("https://example.com/", "")), ("Ring", (True,)), ("Scan", ())):
+            for who in {NOBODY, {"Threads": PHONE, "Messages": PHONE, "SendText": SHELL, "Copied": PHONE, "TakeClip": PHONE}.get(method, TEXTS)}:
+                with self.subTest(call=method):
+                    self.refused(getattr(who, method), *args, name=denied)
         self.assertEqual((p.sent, p.rings, p.clips), ([], [], []))
 
 
@@ -788,32 +820,32 @@ class Things(Service):
         self.refused(PHONE.SendPage, "file:///etc/passwd", "")
 
     def player(self, prop):
-        return LISTEN.call_blocking("org.mpris.MediaPlayer2.shelfphone", "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties", "Get", "ss", ("org.mpris.MediaPlayer2.Player", prop))
+        return call(LISTEN, "org.mpris.MediaPlayer2.shelfphone", "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties", "Get", "(ss)", ("org.mpris.MediaPlayer2.Player", prop))
 
     def test_media(self):
         p = self.paired()
         name = "org.mpris.MediaPlayer2.shelfphone"
-        self.assertFalse(LISTEN.name_has_owner(name))
+        self.assertFalse(has(name))
         p.play()
-        self.assertTrue(until(lambda: LISTEN.name_has_owner(name)))
+        self.assertTrue(until(lambda: has(name)))
         m = until(lambda: (lambda d: d if "mpris:artUrl" in d else None)(self.player("Metadata")))
         self.assertEqual((str(m["xesam:title"]), str(m["xesam:artist"][0]), int(m["mpris:length"])), ("Paper Boats", "The Invented", 200000000))
         self.assertTrue(Path(str(m["mpris:artUrl"])[7:]).is_file())
         self.assertEqual(str(self.player("PlaybackStatus")), "Playing")
-        for call, args in (("PlayPause", ()), ("Next", ()), ("Seek", (dbus.Int64(5_000_000),))):
-            LISTEN.call_blocking(name, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", call, None, args)
+        for method, signature, args in (("PlayPause", "()", ()), ("Next", "()", ()), ("Seek", "(x)", (5_000_000,))):
+            call(LISTEN, name, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", method, signature, args)
         self.assertTrue(until(lambda: len(p.media_asked) == 3))
         self.assertEqual([x[1] for x in p.media_asked], ["pause", "next", "seek"])
         p.wire.say("media.gone", id="player-1")
-        self.assertTrue(until(lambda: not LISTEN.name_has_owner(name)))
+        self.assertTrue(until(lambda: not has(name)))
 
     def test_phone_leaves(self):
         p = self.paired()
         p.play()
         p.call()
         self.assertTrue(until(lambda: CENTER.find(title="Mara Lindholm")))
-        p.wire.close()
-        self.assertTrue(until(lambda: not LISTEN.name_has_owner("org.mpris.MediaPlayer2.shelfphone")))
+        cut(p)
+        self.assertTrue(until(lambda: not has("org.mpris.MediaPlayer2.shelfphone")))
         self.assertTrue(until(lambda: not CENTER.find(title="Mara Lindholm")))
         self.assertNotIn("battery", NOBODY.State())
 
@@ -836,7 +868,7 @@ class Files(Service):
 
             def turned(m):
                 return {**m, "id": m["id"] + shift} if "id" in m else m
-            p.wire.close()
+            cut(p)
             until(lambda: not NOBODY.State()["connected"])
             p.again(json.loads(p.known.read_text())["port"])
             w = p.wire
@@ -852,7 +884,7 @@ class Files(Service):
                 else:
                     i = s.get("yes", s.get("no")) + shift
                     self.assertTrue(until(lambda: any(x["id"] == i for x in PHONE.Transfers()["list"])), v["about"])
-                    PHONE.AnswerFiles(dbus.UInt32(i), "yes" in s)
+                    PHONE.AnswerFiles((i), "yes" in s)
                 if s.get("bad"):
                     self.assertEqual(self.closed(w), "bad-message", v["about"])
                     bad = True
@@ -919,7 +951,7 @@ class Files(Service):
         def slow(d):
             sent[0] += len(d)
             if sent[0] > 2_500_000:
-                p.wire.close()
+                cut(p)
                 raise OSError("gone")
             raw(d)
         p.out.raw = slow
@@ -966,7 +998,7 @@ class Files(Service):
         os.mkfifo(src / "pipe")
         for path, why in ((str(src), "folder"), (str(src / "none"), "unreadable"), (str(src / "pipe"), "unreadable"), ("/dev/zero", "unreadable"), ("src/c.txt", "unreadable")):
             self.refused(FINDER.SendFiles, [path], why=why)
-        self.refused(FINDER.SendFiles, dbus.Array([], signature="s"), why="none")
+        self.refused(FINDER.SendFiles, [], why="none")
         p.accept = False
         FINDER.SendFiles([str(src / "c.txt")])
         self.assertTrue(until(lambda: CENTER.find(title="The files weren't sent")))
@@ -978,14 +1010,14 @@ class Files(Service):
         p = self.paired()
         hear, got = p.files.data, [0]
 
-        def cut(head, piece):
+        def breaks(head, piece):
             got[0] += len(piece)
             if got[0] > 3_000_000 and not p.cut:
                 p.cut = True
-                p.wire.close()
+                cut(p)
                 raise EOFError("cut")
             return hear(head, piece)
-        p.cut, p.files.data = False, cut
+        p.cut, p.files.data = False, breaks
         FINDER.SendFiles([str(src)])
         self.assertTrue(until(lambda: p.cut, 20))
         p.thread.join(5)
@@ -1034,11 +1066,26 @@ class Files(Service):
         began = time.monotonic()
         TEXTS.Threads(5)
         self.assertLess(time.monotonic() - began, 1.5)
-        PHONE.StopFiles(dbus.UInt32(PHONE.Transfers()["list"][0]["id"]))
+        PHONE.StopFiles((PHONE.Transfers()["list"][0]["id"]))
         self.assertTrue(until(lambda: not p.files.open))
 
 
 class Off(Service):
+    def test_logout(self):
+        """SIGTERM: the phone hears it, and nothing half done stays"""
+        p = self.paired()
+        p.out.raw = lambda d: p.wire.raw(d) if p.out.open and next(iter(p.out.open.values()))["at"] < 500_000 else None
+        p.out.offer([("film.bin", bytes(3_000_000))])
+        n = until(lambda: CENTER.find(title="“Galaxy S23” would like to share a file"))
+        CENTER.press(n["id"], "accept")
+        down = self.home / "Downloads"
+        self.assertTrue(until(lambda: list(down.iterdir())))
+        self.end_link()
+        self.assertEqual(list(down.iterdir()), [])
+        self.assertTrue(until(lambda: p.ended))
+        self.assertEqual(p.ended, "off")
+        self.assertEqual(list((self.home / "run").iterdir()), [])
+
     def test_quit(self):
         p = self.paired()
         PHONE.Quit()

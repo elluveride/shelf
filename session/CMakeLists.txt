@@ -31,6 +31,7 @@ install(FILES org.shelf.startreport.desktop DESTINATION ${KDE_INSTALL_AUTOSTARTD
 install(FILES xdg-desktop-portal/kde-portals.conf DESTINATION ${KDE_INSTALL_SYSCONFDIR}/xdg/shelf/xdg-desktop-portal)
 install(FILES systemd/shelf-shell.service systemd/shelf-shell-again.service systemd/shelf-agent.service systemd/shelf-session-cleanup.service
               systemd/shelf-kwin-gone.service systemd/shelf-link-check.service systemd/shelf-polkit-agent.service systemd/shelf-polkit-fallback.service systemd/shelf-net-agent.service
+              systemd/shelf-phone.service
         DESTINATION ${KDE_INSTALL_SYSTEMDUSERUNITDIR})
 # Enable the shell and the env cleanup for every user, as packages do (WantedBy alone does nothing until enabled;
 # all units are gated on SHELF_SESSION=1, so Plasma/Hyprland sessions skip them). shelf-agent (Jarvis) idles until asked;
@@ -42,7 +43,7 @@ else()
     set(_shelf_units "\${CMAKE_INSTALL_PREFIX}/${KDE_INSTALL_SYSTEMDUSERUNITDIR}")
 endif()
 foreach(_unit shelf-shell.service shelf-session-cleanup.service shelf-agent.service shelf-polkit-agent.service
-              shelf-net-agent.service shelf-link-check.service)
+              shelf-net-agent.service shelf-link-check.service shelf-phone.service)
     install(CODE "
         set(_wants \"\$ENV{DESTDIR}${_shelf_units}/plasma-workspace.target.wants\")
         file(MAKE_DIRECTORY \"\${_wants}\")
