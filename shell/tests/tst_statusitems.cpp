@@ -2,6 +2,8 @@
 #include "launcherentries.h"
 #include "statusitems.h"
 
+#include <QBuffer>
+#include <QImage>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QProcess>
@@ -167,6 +169,37 @@ private Q_SLOTS:
         QCOMPARE(e.progress(u"a"_s), 0.4);
         e.forget(u":1.7"_s);
         QVERIFY(e.badge(u"a"_s).isEmpty());
+    }
+
+    // Activity Monitor > View > Dock Icon
+    void pictureInsteadOfTheIcon()
+    {
+        const auto png = [](int w, int h) {
+            QImage i(w, h, QImage::Format_ARGB32);
+            i.fill(Qt::red);
+            QByteArray out;
+            QBuffer b(&out);
+            i.save(&b, "PNG");
+            return out;
+        };
+        LauncherEntries e(nullptr);
+        const auto send = [&e](const QByteArray &p) { e.apply(u":1.8"_s, u"application://a.desktop"_s, {{u"shelf-picture"_s, p}}); };
+        QVERIFY(e.picture(u"a"_s).isEmpty());
+        const QByteArray good = png(64, 64);
+        send(good);
+        QCOMPARE(e.picture(u"a"_s), u"data:image/png;base64,"_s + QString::fromLatin1(good.toBase64()));
+        QVERIFY(e.picture(u"b"_s).isEmpty());
+        const QByteArrayList wrong{png(64, 32), png(1025, 1025), "GIF89a, or something else entirely", good.left(20), QByteArray(good + QByteArray(512 * 1024, 'x'))};
+        for (const QByteArray &bad : wrong) {
+            send(bad);
+            QVERIFY(e.picture(u"a"_s).isEmpty());
+        }
+        send(good);
+        send({});   // Show Application Icon
+        QVERIFY(e.picture(u"a"_s).isEmpty());
+        send(good);
+        e.forget(u":1.8"_s);   // the app quit
+        QVERIFY(e.picture(u"a"_s).isEmpty());
     }
 
     void badgeFromTheBus()

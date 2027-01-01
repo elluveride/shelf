@@ -1,9 +1,8 @@
 # Activity Monitor (IDEA.md: CPU, Memory, Energy, Disk, Network tabs; process table with inspect / quit / force quit;
 # GPU history window). Qt Widgets over /proc. Layout lives in src/: proc_metrics.h + format.h (pure, tested),
-# sampler (all /proc reads), processmodel (table models), processcontrol (signals), theme + chrome + summarypanel
-# (drawing), dialogs (quit alert, inspector, GPU history), mainwindow.
+# sampler (all /proc reads) with appindex (whose process is it), gpuclients and power, processmodel (table models), processcontrol (signals),
+# theme + chrome + tableview + summarypanel + appicons (drawing), dialogs (alerts, inspector), cpuwindows, dockicon, mainwindow (menus).
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
-find_package(Fontconfig REQUIRED)
 find_package(KF6WindowSystem 6.0 QUIET)   # window shadow for the frameless window (optional)
 
 # metrics.activityMonitor in design/tokens.json -> am_metrics.h (colours come from shelf_tokens.h, color.activityMonitor)
@@ -36,26 +35,31 @@ inline constexpr const char *fontFallback = \"${_font_fallback}\";
 
 add_library(activity-monitor-core STATIC
     src/proc_metrics.h src/format.h
+    src/appindex.h src/appindex.cpp
     src/gpumemory.h src/gpumemory.cpp
+    src/gpuclients.h src/gpuclients.cpp
+    src/power.h src/power.cpp
+    src/openfiles.h src/openfiles.cpp
     src/sampler.h src/sampler.cpp
     src/processmodel.h src/processmodel.cpp
     src/processcontrol.h src/processcontrol.cpp
     src/theme.h src/theme.cpp
+    src/appicons.h src/appicons.cpp
     src/chrome.h src/chrome.cpp
     src/summarypanel.h src/summarypanel.cpp
     src/dialogs.h src/dialogs.cpp
+    src/cpuwindows.h src/cpuwindows.cpp
+    src/dockicon.h src/dockicon.cpp
+    src/ontop.h src/ontop.cpp
     src/mainwindow.h src/mainwindow.cpp
     src/tableview.h src/tableview.cpp
     src/windowshadow.h src/windowshadow.cpp
-    ../common/widgets/widgetaccess.h ../common/widgets/widgetaccess.cpp ../common/widgets/widgettyping.h ../common/widgets/widgettyping.cpp
-    ../common/widgets/theme.h ../common/widgets/theme.cpp ../common/widgets/overlayscroll.h ../common/widgets/overlayscroll.cpp
-    ${CMAKE_SOURCE_DIR}/shelfkit/src/scrollcore.h ${CMAKE_SOURCE_DIR}/shelfkit/src/scrollcore.cpp
-    ${CMAKE_SOURCE_DIR}/shelfkit/src/uifont.h ${CMAKE_SOURCE_DIR}/shelfkit/src/uifont.cpp
 )
 add_dependencies(activity-monitor-core shelf_tokens)
-target_include_directories(activity-monitor-core PUBLIC src ${CMAKE_SOURCE_DIR}/apps/common/widgets ${SHELF_GEN_DIR}/cpp ${CMAKE_CURRENT_BINARY_DIR}/generated)
-target_link_libraries(activity-monitor-core PUBLIC Qt6::Widgets Qt6::DBus shelftyping ${CMAKE_DL_LIBS} PRIVATE Fontconfig::Fontconfig)
-target_include_directories(activity-monitor-core PUBLIC ${CMAKE_SOURCE_DIR}/shelfkit/src)
+# src before shelfwidgets' folders: both have a theme.h and a windowshadow.h. shell/backend: hardware.h (batteries) only
+target_include_directories(activity-monitor-core PUBLIC src ${SHELF_GEN_DIR}/cpp ${CMAKE_CURRENT_BINARY_DIR}/generated)
+target_include_directories(activity-monitor-core PRIVATE ${CMAKE_SOURCE_DIR}/shell/backend)
+target_link_libraries(activity-monitor-core PUBLIC Qt6::Widgets Qt6::DBus shelfwidgets ${CMAKE_DL_LIBS})
 if(KF6WindowSystem_FOUND)
     target_link_libraries(activity-monitor-core PRIVATE KF6::WindowSystem)
     target_compile_definitions(activity-monitor-core PRIVATE AM_HAVE_KWINDOWSYSTEM)
@@ -74,9 +78,9 @@ if(BUILD_TESTING)
     target_compile_options(activity-monitor-proc-test PRIVATE -UNDEBUG)   # assert()-based: keep it live in RelWithDebInfo (makepkg check)
     add_test(NAME activity-monitor-proc-fixtures COMMAND activity-monitor-proc-test)
 
-    find_package(Qt6 REQUIRED COMPONENTS Test)
+    find_package(Qt6 REQUIRED COMPONENTS Test Network)
     add_executable(tst_activitymonitor tests/tst_activitymonitor.cpp)
-    target_link_libraries(tst_activitymonitor PRIVATE activity-monitor-core Qt6::Test)
+    target_link_libraries(tst_activitymonitor PRIVATE activity-monitor-core Qt6::Test Qt6::Network)
     add_library(fake-nvml MODULE tests/fake-nvml.cpp)   # stands in for NVIDIA's library
     set_target_properties(fake-nvml PROPERTIES PREFIX "" AUTOMOC OFF CXX_VISIBILITY_PRESET default)
     add_dependencies(tst_activitymonitor fake-nvml)

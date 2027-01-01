@@ -176,6 +176,11 @@ Item {
         layer.enabled: ma.pressed || extras.dropHover
         layer.effect: MultiEffect { colorizationColor: "black"; colorization: Tokens.dockPressDim }
         transform: Translate { x: it.outX * it.lift; y: it.outY * it.lift }
+        Loader {   // the app draws its tile itself (Activity Monitor > View > Dock Icon)
+            active: extras.picture !== ""
+            anchors.fill: parent
+            sourceComponent: Image { source: extras.picture; cache: false; smooth: true; mipmap: true }
+        }
         SequentialAnimation {   // one hop; DockItem.nextHop() plays the next one
             id: hop
             MotionAnimation { target: it; property: "lift"; to: it.hopLift; duration: it.hopSpec[1]; curve: "ballisticUp" }

@@ -22,7 +22,11 @@ QColor flatten(const QColor &top, const QColor &bottom);   // alpha colour compo
 struct Colors {
     QColor toolbar, content, alternateRow, capsule, capsuleStroke, segmentSelected, columnSeparator, panelStroke;
     QColor label, secondaryLabel, tertiaryLabel, separator;
-    QColor system, user, pressure, dataIn, dataOut;
+    QColor title, subtitle, glyph, glyphDisabled, searchText, headerLine, chevron, panelTitle, rowSelected, rowSelectedInactive;
+    QColor capsuleEdge, capsuleInactive, segmentInactive, textInactive;   // the last three: toolbar of a window behind others
+    QColor system, user, pressure, pressureWarning, pressureCritical, dataIn, dataOut;
+    QColor helperTop, helperLeft, helperRight, helperEdge;                // the building brick of an app's helpers
+    QColor coreBack, coreUser, coreSystem, coreGpu, meterFrame, meterOff, meterOn;   // CPU Usage, CPU History, GPU History
     QColor accent, onAccent, windowOutline, windowHighlight;
 };
 

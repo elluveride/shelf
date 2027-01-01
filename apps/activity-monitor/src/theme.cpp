@@ -79,6 +79,33 @@ void Theme::read()
     c.segmentSelected = AM_PICK(activityMonitor_segmentSelected);
     c.columnSeparator = AM_PICK(activityMonitor_columnSeparator);
     c.panelStroke = AM_PICK(activityMonitor_panelStroke);
+    c.title = AM_PICK(activityMonitor_title);
+    c.subtitle = AM_PICK(activityMonitor_subtitle);
+    c.glyph = AM_PICK(activityMonitor_glyph);
+    c.glyphDisabled = AM_PICK(activityMonitor_glyphDisabled);
+    c.searchText = AM_PICK(activityMonitor_searchText);
+    c.headerLine = AM_PICK(activityMonitor_headerLine);
+    c.chevron = AM_PICK(activityMonitor_chevron);
+    c.panelTitle = AM_PICK(activityMonitor_panelTitle);
+    c.rowSelected = AM_PICK(activityMonitor_rowSelected);
+    c.rowSelectedInactive = AM_PICK(activityMonitor_rowSelectedInactive);
+    c.capsuleEdge = AM_PICK(activityMonitor_capsuleEdge);
+    c.capsuleInactive = AM_PICK(activityMonitor_capsuleInactive);
+    c.segmentInactive = AM_PICK(activityMonitor_segmentInactive);
+    c.textInactive = AM_PICK(activityMonitor_textInactive);
+    c.pressureWarning = AM_PICK(activityMonitor_pressureWarning);
+    c.pressureCritical = AM_PICK(activityMonitor_pressureCritical);
+    c.helperTop = AM_PICK(activityMonitor_helperTop);
+    c.helperLeft = AM_PICK(activityMonitor_helperLeft);
+    c.helperRight = AM_PICK(activityMonitor_helperRight);
+    c.helperEdge = AM_PICK(activityMonitor_helperEdge);
+    c.coreBack = AM_PICK(activityMonitor_coreBack);
+    c.coreUser = AM_PICK(activityMonitor_coreUser);
+    c.coreSystem = AM_PICK(activityMonitor_coreSystem);
+    c.coreGpu = AM_PICK(activityMonitor_coreGpu);
+    c.meterFrame = AM_PICK(activityMonitor_meterFrame);
+    c.meterOff = AM_PICK(activityMonitor_meterOff);
+    c.meterOn = AM_PICK(activityMonitor_meterOn);
     c.label = AM_PICK(label_primary);
     c.secondaryLabel = AM_PICK(label_secondary);
     c.tertiaryLabel = AM_PICK(label_tertiary);
@@ -103,6 +130,7 @@ QFont Theme::font(qreal px, QFont::Weight weight) const
                    QFontDatabase::systemFont(QFontDatabase::GeneralFont).family()});
     f.setPixelSize(qRound(px));   // Shelf maps 1 pt to 1 logical px
     f.setWeight(weight);
+    f.setHintingPreference(QFont::PreferNoHinting);   // letters keep their real widths, as in the other apps' rows
     return f;
 }
 

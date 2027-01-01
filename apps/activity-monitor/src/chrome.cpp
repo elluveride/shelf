@@ -133,14 +133,22 @@ void paintLight(QPainter &p, LightKind hue, bool colour, bool glyph, bool presse
 
 } // namespace
 
-void paintCapsule(QPainter &p, const QRectF &r)
+// In front: a pale body whose edge is darker at the round ends than along the top and bottom, as glass is. Behind: flat grey.
+void paintCapsule(QPainter &p, const QRectF &r, bool front)
 {
     const Colors &c = Theme::instance()->colors();
     const qreal h = 1.0 / std::max<qreal>(1.0, p.device()->devicePixelRatioF());   // hairline
     const QRectF box = r.adjusted(h / 2, h / 2, -h / 2, -h / 2);
-    p.setPen(QPen(c.capsuleStroke, h));
-    p.setBrush(c.capsule);
-    p.drawRoundedRect(box, box.height() / 2, box.height() / 2);
+    const qreal round = box.height() / 2;
+    QLinearGradient edge(box.topLeft(), box.topRight());
+    const qreal bend = std::min(0.5, round * 0.55 / std::max<qreal>(1, box.width()));
+    edge.setColorAt(0, c.capsuleEdge);
+    edge.setColorAt(bend, c.capsuleStroke);
+    edge.setColorAt(1 - bend, c.capsuleStroke);
+    edge.setColorAt(1, c.capsuleEdge);
+    p.setPen(front ? QPen(QBrush(edge), h) : QPen(Qt::NoPen));
+    p.setBrush(front ? c.capsule : c.capsuleInactive);
+    p.drawRoundedRect(front ? box : r, round, round);
 }
 
 // ---------------------------------------------------------------- TrafficLights
@@ -264,42 +272,48 @@ void GlyphButton::paintEvent(QPaintEvent *)
     const Colors &c = Theme::instance()->colors();
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
-    const qreal d = m::glyphSize;
-    QColor ink = isEnabled() ? c.label : c.tertiaryLabel;
+    const qreal d = m::glyphSize, stroke = m::glyphStroke;
+    const bool front = window()->isActiveWindow();
+    QColor ink = !isEnabled() ? c.glyphDisabled : front ? c.glyph : c.textInactive;
     if (isDown())
         ink = c.secondaryLabel;
-    const qreal stroke = 1.2;
-    const qreal cx = m_glyph == More ? width() / 2.0 - 4 : width() / 2.0;
-    const QPointF centre(cx, height() / 2.0);
-    p.setPen(QPen(ink, stroke));
+    // stop and info stand a little closer to each other than the middles of their halves
+    const qreal off = (m::actionGroupWidth / 2 - m::actionGlyphSpread) / 2;
+    const QPointF centre(m_glyph == More ? m::menuGlyphX : width() / 2.0 + (m_glyph == Stop ? off : -off), height() / 2.0);
+    p.setPen(QPen(ink, stroke, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     p.setBrush(Qt::NoBrush);
-    p.drawEllipse(centre, d / 2 - stroke / 2, d / 2 - stroke / 2);
+    const qreal r = d / 2 - stroke / 2;
+    if (m_glyph == Stop) {   // an octagon, standing on a side
+        const qreal k = r * std::tan(M_PI / 8);
+        p.drawPolygon(QPolygonF{centre + QPointF(-k, -r), centre + QPointF(k, -r), centre + QPointF(r, -k), centre + QPointF(r, k),
+                                centre + QPointF(k, r), centre + QPointF(-k, r), centre + QPointF(-r, k), centre + QPointF(-r, -k)});
+    } else {
+        p.drawEllipse(centre, r, r);
+    }
     switch (m_glyph) {
     case Stop: {
         const qreal k = d * 0.17;
-        p.setPen(QPen(ink, stroke, Qt::SolidLine, Qt::RoundCap));
         p.drawLine(centre + QPointF(-k, -k), centre + QPointF(k, k));
         p.drawLine(centre + QPointF(-k, k), centre + QPointF(k, -k));
         break;
     }
-    case Info: {
-        p.setPen(QPen(ink, stroke * 1.25, Qt::SolidLine, Qt::RoundCap));
-        p.drawLine(centre + QPointF(0, -d * 0.02), centre + QPointF(0, d * 0.24));
+    case Info: {   // the letter has feet
+        p.drawPolyline(QPolygonF{centre + QPointF(-1.6, -1), centre + QPointF(0.3, -1), centre + QPointF(0.3, 3.9)});
+        p.drawLine(centre + QPointF(-1.9, 3.9), centre + QPointF(2.3, 3.9));
         p.setPen(Qt::NoPen);
         p.setBrush(ink);
-        p.drawEllipse(centre + QPointF(0, -d * 0.2), stroke * 0.8, stroke * 0.8);
+        p.drawEllipse(centre + QPointF(0, -d * 0.23), stroke * 0.75, stroke * 0.75);
         break;
     }
     case More: {
         p.setPen(Qt::NoPen);
         p.setBrush(ink);
         for (int i = -1; i <= 1; ++i)
-            p.drawEllipse(centre + QPointF(i * d * 0.22, 0), d * 0.065, d * 0.065);
-        // disclosure chevron to the right of the circle
-        const QPointF ch(centre.x() + d / 2 + 6, centre.y() + 0.5);
-        p.setPen(QPen(ink, stroke, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            p.drawEllipse(centre + QPointF(i * d * 0.22, 0), d * 0.072, d * 0.072);
+        const QPointF ch(m::menuChevronX, centre.y() + 0.3);
+        p.setPen(QPen(ink, stroke * 1.25, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         p.setBrush(Qt::NoBrush);
-        p.drawPolyline(QPolygonF{ch + QPointF(-2.6, -1.4), ch + QPointF(0, 1.2), ch + QPointF(2.6, -1.4)});
+        p.drawPolyline(QPolygonF{ch + QPointF(-3, -1.4), ch + QPointF(0, 1.5), ch + QPointF(3, -1.4)});
         break;
     }
     }
@@ -315,7 +329,7 @@ void CapsuleGroup::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
-    paintCapsule(p, rect());
+    paintCapsule(p, rect(), window()->isActiveWindow());
 }
 
 // ---------------------------------------------------------------- SegmentedControl
@@ -345,27 +359,32 @@ QRectF SegmentedControl::segmentRect(int index) const
 {
     // the selected pill hugs the capsule's ends with an even inset; label centres are evenly spaced between
     const qreal inset = (height() - m::segmentPillHeight) / 2;
-    const qreal first = inset + m::segmentPillWidth / 2;
+    const qreal share = (width() - 2 * inset) / std::max<qsizetype>(1, m_labels.size());
+    const qreal pill = m_even ? share : std::min<qreal>(m::segmentPillWidth, share);
+    const qreal first = inset + pill / 2;
     const qreal step = m_labels.size() > 1 ? (width() - 2 * first) / (m_labels.size() - 1) : 0;
-    const qreal cx = first + index * step;
-    return QRectF(cx - m::segmentPillWidth / 2, inset, m::segmentPillWidth, m::segmentPillHeight);
+    return QRectF(inset + index * step, inset, pill, m::segmentPillHeight);
 }
 
 void SegmentedControl::paintEvent(QPaintEvent *)
 {
     const Colors &c = Theme::instance()->colors();
+    const bool front = window()->isActiveWindow();
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
-    paintCapsule(p, rect());
+    paintCapsule(p, rect(), front);
     const QRectF pill = segmentRect(m_current);
-    p.setPen(Qt::NoPen);
-    p.setBrush(c.segmentSelected);
+    p.setPen(hasFocus() ? QPen(c.accent, 2) : QPen(Qt::NoPen));   // Tab came here
+    p.setBrush(front ? c.segmentSelected : c.segmentInactive);
     p.drawRoundedRect(pill, pill.height() / 2, pill.height() / 2);
+    QFont font = Theme::instance()->font(m::segmentTextSize, QFont::Medium);
+    font.setLetterSpacing(QFont::AbsoluteSpacing, m::segmentTracking);
+    p.setFont(font);
+    p.setPen(front ? c.glyph : c.textInactive);
+    const QFontMetricsF fm(font);
     for (int i = 0; i < m_labels.size(); ++i) {
-        p.setFont(Theme::instance()->font(m::segmentTextSize, i == m_current ? QFont::DemiBold : QFont::Normal));
-        p.setPen(c.label);
         const QRectF r = segmentRect(i);
-        p.drawText(QRectF(r.center().x() - 50, 0, 100, height()), Qt::AlignCenter, m_labels[i]);
+        p.drawText(QPointF(r.center().x() - fm.horizontalAdvance(m_labels[i]) / 2, r.center().y() + fm.capHeight() / 2 + 0.5), m_labels[i]);
     }
 }
 
@@ -402,8 +421,7 @@ SearchField::SearchField(QWidget *parent)
     setAccessibleName(QStringLiteral("Search"));
     setClearButtonEnabled(true);
     setAttribute(Qt::WA_MacShowFocusRect, false);
-    const int left = qRound(m::capsuleHeight * 0.9);
-    setTextMargins(left, 0, 6, 0);
+    setTextMargins(qRound(m::searchTextX) - 2, 0, 6, 0);   // QLineEdit keeps 2 px of its own
     applyTheme();
 }
 
@@ -411,6 +429,7 @@ void SearchField::applyTheme()
 {
     QPalette pal = Theme::instance()->palette();
     pal.setColor(QPalette::Base, Qt::transparent);
+    pal.setColor(QPalette::PlaceholderText, flatten(Theme::instance()->colors().searchText, Theme::instance()->colors().toolbar));
     setPalette(pal);
     setFont(Theme::instance()->font(m::segmentTextSize));
 }
@@ -421,15 +440,15 @@ void SearchField::paintEvent(QPaintEvent *e)
         const Colors &c = Theme::instance()->colors();
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
-        paintCapsule(p, rect());
+        paintCapsule(p, rect(), window()->isActiveWindow());
         // magnifying glass
-        const qreal s = 13;
-        const QPointF o(m::capsuleHeight * 0.42, height() / 2.0);
-        p.setPen(QPen(c.secondaryLabel, 1.5, Qt::SolidLine, Qt::RoundCap));
+        const qreal size = m::searchGlyphSize, r = size * 0.4;
+        const QPointF lens(m::searchGlyphX + r, height() / 2.0 - size / 2 + r);
+        p.setPen(QPen(c.searchText, m::glyphStroke, Qt::SolidLine, Qt::RoundCap));
         p.setBrush(Qt::NoBrush);
-        const QPointF lens = o + QPointF(-s * 0.1, -s * 0.1);
-        p.drawEllipse(lens, s * 0.32, s * 0.32);
-        p.drawLine(lens + QPointF(s * 0.24, s * 0.24), lens + QPointF(s * 0.5, s * 0.5));
+        const qreal ring = r - m::glyphStroke / 2;
+        p.drawEllipse(lens, ring, ring);
+        p.drawLine(lens + QPointF(ring, ring) * M_SQRT1_2, QPointF(m::searchGlyphX, height() / 2.0 - size / 2) + QPointF(size, size) * 0.955);
     }
     QLineEdit::paintEvent(e);
 }

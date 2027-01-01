@@ -28,6 +28,9 @@ public:
     // what the Dock tile shows: badge text ("" = none; "99+" past 99) and progress 0..1 (-1 = none)
     Q_INVOKABLE QString badge(const QString &appId) const;
     Q_INVOKABLE qreal progress(const QString &appId) const;
+    // A picture in place of the icon while the app runs, as a data: URL ("" = none). Shelf's own key "shelf-picture", a PNG of at most
+    // 1024 x 1024 in Apple's icon grid: Activity Monitor > View > Dock Icon
+    Q_INVOKABLE QString picture(const QString &appId) const;
 
     void apply(const QString &sender, const QString &appUri, const QVariantMap &changes);
     void forget(const QString &sender);

@@ -36,7 +36,7 @@ private:
     TileMenuButton m_tileMenu;
 };
 
-// A circled glyph inside a toolbar capsule (stop, info, more).
+// A circled glyph (stop: an octagon) inside a toolbar capsule (stop, info, more).
 class GlyphButton : public QAbstractButton
 {
     Q_OBJECT
@@ -70,6 +70,7 @@ public:
     explicit SegmentedControl(const QStringList &labels, QWidget *parent = nullptr);
     int currentIndex() const { return m_current; }
     void setCurrentIndex(int index);
+    void setEven(bool on) { m_even = on; }   // segments fill the control, for long labels
     const QStringList &labels() const { return m_labels; }
     QRectF segmentRect(int index) const;
     QSize sizeHint() const override;
@@ -85,6 +86,7 @@ protected:
 private:
     QStringList m_labels;
     int m_current = 0;
+    bool m_even = false;
 };
 
 class SearchField : public QLineEdit
@@ -113,6 +115,6 @@ private:
     bool m_default;
 };
 
-void paintCapsule(QPainter &p, const QRectF &r);   // capsule fill + hairline stroke from the theme
+void paintCapsule(QPainter &p, const QRectF &r, bool front = true);   // front: its window is the active one
 
 } // namespace am

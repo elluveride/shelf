@@ -130,3 +130,6 @@ at the very first login. A Control Center somebody has arranged is never changed
 | i915, xe | no, it is the computer's | your own programs only | `/proc/*/fdinfo` | made-up `/proc` |
 
 With several cards it is the one with memory of its own. A card that sleeps is left asleep.
+
+**Activity Monitor > % GPU, GPU Time**: `/proc/<pid>/fdinfo`, for your own programs. amdgpu and i915 give both, xe the load only (it counts
+cycles), nouveau and NVIDIA's own driver neither: a dash. Tried with made-up `/proc` trees.

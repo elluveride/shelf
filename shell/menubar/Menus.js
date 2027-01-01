@@ -266,12 +266,6 @@ var own = {
                  { separator: true }, { text: "History", shortcut: "⌃⌘S", action: "key:ctrl+alt+s" }],
         "Window": [windowMenu[0]]
     },
-    "Activity Monitor": {
-        "File": [closeWindow],
-        "Edit": textEdit.concat([{ separator: true }, find], editEnd),
-        "View": [{ text: "Inspect Process", shortcut: "⌘I", action: "key:ctrl+i" }, { text: "Quit Process…", shortcut: "⌥⌘Q", action: "key:ctrl+alt+q" }],
-        "Window": windowMenu.concat([{ separator: true }, { text: "GPU History", shortcut: "⌘4", action: "key:ctrl+4" }])
-    },
     "App Store": {
         "File": [closeWindow],
         "Edit": textEdit.concat([{ separator: true }, find], editEnd),

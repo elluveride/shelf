@@ -7,17 +7,26 @@
 #include <QString>
 #include <QStringList>
 
+#include <charconv>
 #include <cstdint>
+#include <cstring>
 #include <deque>
 #include <functional>
 #include <map>
 #include <optional>
+#include <string_view>
+#include <vector>
 
 // ---------------------------------------------------------------- /proc/<pid>/stat
 struct ProcMetrics {
     quint64 utime{}, stime{}, rssBytes{};   // clock ticks, clock ticks, resident bytes
     quint32 uid{};                         // filled from /proc/<pid>/status
     qint64 ppid{}, pgrp{};
+    char state = '?';                      // R running, S sleeping, D waiting for a disk, Z zombie, T stopped, I idle kernel thread
+    quint64 startTicks{};                  // since boot: with the pid it names one process for good (pids are used again)
+    quint64 minorFaults{}, majorFaults{}, virtualBytes{};
+    int threads{};
+    QByteArray comm;                       // the kernel's name of it, at most 15 bytes (kernel threads: more)
 };
 
 inline std::optional<ProcMetrics> parseProcStat(const QByteArray &line, quint64 pageSize)
@@ -26,53 +35,111 @@ inline std::optional<ProcMetrics> parseProcStat(const QByteArray &line, quint64 
     const auto close = line.lastIndexOf(')');
     if (close < 0 || pageSize == 0)
         return {};
-    // fields[0] is proc(5) field 3 (state): ppid=4, pgrp=5, utime=14, stime=15, rss=24
-    const auto fields = line.mid(close + 2).simplified().split(' ');
-    if (fields.size() < 22)
-        return {};
-    bool ok[5] = {};
+    // field 0 is proc(5) field 3 (state): ppid=4, pgrp=5, minflt=10, majflt=12, utime=14, stime=15, threads=20, start=22, vsize=23, rss=24
+    constexpr int kFields = 22;
+    qint64 v[kFields] = {};
+    bool ok[kFields] = {};
+    const char *p = line.constData() + close + 1, *const end = line.constData() + line.size();
     ProcMetrics m;
-    m.ppid = fields[1].toLongLong(&ok[0]);
-    m.pgrp = fields[2].toLongLong(&ok[1]);
-    m.utime = fields[11].toULongLong(&ok[2]);
-    m.stime = fields[12].toULongLong(&ok[3]);
-    const auto rss = fields[21].toLongLong(&ok[4]);
-    for (bool b : ok)
-        if (!b)
-            return {};
-    if (rss < 0)
+    int n = 0;
+    for (; n < kFields; ++n) {
+        while (p < end && (*p == ' ' || *p == '\n'))
+            ++p;
+        const char *from = p;
+        while (p < end && *p != ' ' && *p != '\n')
+            ++p;
+        if (p == from)
+            break;
+        if (n == 0)
+            m.state = *from;
+        else
+            ok[n] = std::from_chars(from, p, v[n]).ec == std::errc();
+    }
+    if (n < kFields)
         return {};
-    m.rssBytes = quint64(rss) * pageSize;
+    for (const int needed : {1, 2, 11, 12, 21})
+        if (!ok[needed])
+            return {};
+    if (v[21] < 0)
+        return {};
+    m.ppid = v[1];
+    m.pgrp = v[2];
+    m.minorFaults = quint64(v[7]);
+    m.majorFaults = quint64(v[9]);
+    m.utime = quint64(v[11]);
+    m.stime = quint64(v[12]);
+    m.threads = int(v[17]);
+    m.startTicks = quint64(v[19]);
+    m.virtualBytes = quint64(v[20]);
+    m.rssBytes = quint64(v[21]) * pageSize;
+    if (const auto open = line.indexOf('('); open >= 0 && open < close)
+        m.comm = line.mid(open + 1, close - open - 1);
     return m;
 }
 
 // ---------------------------------------------------------------- /proc/<pid>/status
-inline std::optional<QByteArray> statusField(const QByteArray &status, const QByteArray &key)
+struct ProcStatus {
+    std::optional<quint32> uid;   // the real one
+    std::optional<int> threads;
+    quint64 privateBytes{}, sharedBytes{}, swapBytes{};   // RssAnon, RssFile + RssShmem, VmSwap
+};
+
+inline ProcStatus parseProcStatus(const QByteArray &status)
 {
+    ProcStatus s;
+    const char *p = status.constData(), *const end = p + status.size();
+    while (p < end) {
+        const char *eol = static_cast<const char *>(std::memchr(p, '\n', size_t(end - p)));
+        if (!eol)
+            eol = end;
+        const auto number = [&](std::string_view key) -> std::optional<quint64> {
+            if (size_t(eol - p) <= key.size() || std::memcmp(p, key.data(), key.size()) != 0)
+                return {};
+            const char *q = p + key.size();
+            while (q < eol && (*q == ' ' || *q == '\t'))
+                ++q;
+            quint64 v = 0;
+            return std::from_chars(q, eol, v).ec == std::errc() ? std::optional(v) : std::nullopt;
+        };
+        switch (*p) {
+        case 'U':
+            if (const auto v = number("Uid:"))
+                s.uid = quint32(*v);
+            break;
+        case 'T':
+            if (const auto v = number("Threads:"))
+                s.threads = int(*v);
+            break;
+        case 'R':
+            if (const auto v = number("RssAnon:"))
+                s.privateBytes = *v * 1024;
+            else if (const auto f = number("RssFile:"))
+                s.sharedBytes += *f * 1024;
+            else if (const auto m = number("RssShmem:"))
+                s.sharedBytes += *m * 1024;
+            break;
+        case 'V':
+            if (const auto v = number("VmSwap:"))
+                s.swapBytes = *v * 1024;
+            break;
+        default: break;
+        }
+        p = eol + 1;
+    }
+    return s;
+}
+
+inline std::optional<quint32> parseStatusUid(const QByteArray &status) { return parseProcStatus(status).uid; }
+inline std::optional<int> parseStatusThreads(const QByteArray &status) { return parseProcStatus(status).threads; }
+
+// "voluntary_ctxt_switches" and "nonvoluntary_ctxt_switches" of ONE thread (/proc/<pid>/task/<tid>/status)
+inline quint64 parseContextSwitches(const QByteArray &status)
+{
+    quint64 sum = 0;
     for (const auto &line : status.split('\n'))
-        if (line.startsWith(key) && line.size() > key.size() && line[key.size()] == ':')
-            return line.mid(key.size() + 1).simplified();
-    return {};
-}
-
-inline std::optional<quint32> parseStatusUid(const QByteArray &status)
-{
-    const auto value = statusField(status, "Uid");
-    if (!value)
-        return {};
-    bool ok = false;
-    const quint32 uid = value->split(' ').value(0).toUInt(&ok);   // real UID
-    return ok ? std::optional<quint32>(uid) : std::nullopt;
-}
-
-inline std::optional<int> parseStatusThreads(const QByteArray &status)
-{
-    const auto value = statusField(status, "Threads");
-    if (!value)
-        return {};
-    bool ok = false;
-    const int threads = value->toInt(&ok);
-    return ok && threads >= 0 ? std::optional<int>(threads) : std::nullopt;
+        if (const auto at = line.indexOf("voluntary_ctxt_switches:"); at == 0 || at == 3)
+            sum += line.mid(line.indexOf(':') + 1).trimmed().toULongLong();
+    return sum;
 }
 
 // ---------------------------------------------------------------- /proc/<pid>/cmdline, display name
@@ -106,35 +173,47 @@ struct CpuTimes {
     quint64 total() const { return user + nice + system + idle + iowait + irq + softirq + steal; }
 };
 
+inline std::optional<CpuTimes> parseCpuLine(const QByteArray &line)
+{
+    const auto f = line.simplified().split(' ');
+    if (f.size() < 9)
+        return {};
+    quint64 v[8];
+    for (int i = 0; i < 8; ++i) {
+        bool ok = false;
+        v[i] = f[i + 1].toULongLong(&ok);
+        if (!ok)
+            return {};
+    }
+    return CpuTimes{v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]};
+}
+
 // The aggregate "cpu " line (guest time is already counted inside user/nice).
 inline std::optional<CpuTimes> parseCpuTimes(const QByteArray &stat)
 {
-    for (const auto &line : stat.split('\n')) {
-        if (!line.startsWith("cpu "))
-            continue;
-        const auto f = line.simplified().split(' ');
-        if (f.size() < 9)
-            return {};
-        quint64 v[8];
-        for (int i = 0; i < 8; ++i) {
-            bool ok = false;
-            v[i] = f[i + 1].toULongLong(&ok);
-            if (!ok)
-                return {};
-        }
-        return CpuTimes{v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]};
-    }
-    return {};
+    return stat.startsWith("cpu ") ? parseCpuLine(stat.left(stat.indexOf('\n'))) : std::nullopt;
 }
 
-inline int countCpus(const QByteArray &stat)
+// Every "cpuN" line: number -> times. Cores that are switched off are missing.
+inline std::map<int, CpuTimes> parseCores(const QByteArray &stat)
 {
-    int n = 0;
-    for (const auto &line : stat.split('\n'))
-        if (line.startsWith("cpu") && line.size() > 3 && line[3] >= '0' && line[3] <= '9')
-            ++n;
-    return n;
+    std::map<int, CpuTimes> cores;
+    for (qsizetype at = 0; at < stat.size();) {
+        qsizetype eol = stat.indexOf('\n', at);
+        if (eol < 0)
+            eol = stat.size();
+        const QByteArray line = stat.mid(at, eol - at);
+        if (!line.startsWith("cpu"))   // the cores come first; the interrupts after them are one very long line
+            break;
+        if (line.size() > 3 && line[3] >= '0' && line[3] <= '9')
+            if (const auto t = parseCpuLine(line))
+                cores.emplace(line.mid(3, line.indexOf(' ') - 3).toInt(), *t);
+        at = eol + 1;
+    }
+    return cores;
 }
+
+inline int countCpus(const QByteArray &stat) { return int(parseCores(stat).size()); }
 
 // Activity Monitor's System / User / Idle split, in % of all CPUs (sums to 100).
 struct CpuSplit { double system{}, user{}, idle{}; };
@@ -209,11 +288,11 @@ inline std::optional<MemorySummary> parseMemInfo(const QByteArray &text)
     return m;
 }
 
-// /proc/pressure/memory (PSI): "some avg10" = % of the last 10 s some task stalled waiting for memory.
-inline std::optional<double> parsePressure(const QByteArray &text)
+// /proc/pressure/memory (PSI): % of the last 10 s in which some task ("some") or all of them ("full") stood still, waiting for memory.
+inline std::optional<double> parsePressure(const QByteArray &text, const QByteArray &who = "some")
 {
     for (const auto &line : text.split('\n')) {
-        if (!line.startsWith("some "))
+        if (!line.startsWith(QByteArray(who + ' ')))
             continue;
         for (const auto &field : line.split(' '))
             if (field.startsWith("avg10=")) {
@@ -224,6 +303,15 @@ inline std::optional<double> parsePressure(const QByteArray &text)
             }
     }
     return {};
+}
+
+// The colour of the MEMORY PRESSURE graph: 0 green, 1 yellow, 2 red. Apple doesn't publish its limits, these are Shelf's: yellow when
+// programs lose a tenth of their time waiting for memory, red when everything does, or when less than 3 % is left.
+inline int pressureLevel(const MemorySummary &m, std::optional<double> some, std::optional<double> full)
+{
+    if (full.value_or(0) >= 10 || m.availableBytes * 100 < m.totalBytes * 3)
+        return 2;
+    return some.value_or(0) >= 10 || m.availableBytes * 100 < m.totalBytes * 8 ? 1 : 0;
 }
 
 // ---------------------------------------------------------------- disk / network counters
@@ -356,6 +444,7 @@ public:
         while (int(m_values.size()) > m_capacity)
             m_values.pop_front();
     }
+    void clear() { m_values.clear(); }
     const std::deque<double> &values() const { return m_values; }
     int capacity() const { return m_capacity; }
 
