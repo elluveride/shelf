@@ -127,7 +127,7 @@ not connected, the PC refuses at the next attempt (`not-paired`), and the phone 
 | A replayed or photographed QR code | the secret works once and for two minutes; the PC then shows the name of the phone that is paired |
 | A stranger's device, a second phone | gets `not-paired` or `busy`, never a name or a text; connections, time and size are limited |
 | A paired phone gone bad, or its app | the schema; texts are shown as plain text; pictures are PNG only, small, decoded in the service and written anew; it can't start, read or type anything on the PC |
-| Another program on the PC | sending is only accepted from the app Phone, or as a reply typed into a notification. That stops accidents and scripts, not malware running as the same user, which can read the screen as well |
+| Another program on the PC | texts, files and the rest are only answered to Shelf's own apps: the caller must hold the app's name on the bus and run the very program file installed next to the service. Taking a free name is not enough. That doesn't stop malware that gets into one of these apps (`LD_PRELOAD`, say), which runs as the same user and can read the screen as well |
 | Somebody with the PC's disk | texts are never written to it. The key, the phone's name and hash are in `~/.local/share/shelf/phone`, readable by the user only |
 | Logs | say that something happened, never who or what |
 

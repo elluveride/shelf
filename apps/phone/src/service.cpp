@@ -5,11 +5,13 @@
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusError>
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QStandardPaths>
 #include <QUrl>
 
+#include <sys/stat.h>
 #include <unistd.h>
 
 using namespace Qt::StringLiterals;
@@ -105,15 +107,30 @@ bool PhoneService::start()
 }
 
 // ---------------------------------------------------------------- who asks
-// A well-known name can be taken by any program that runs as the same user while its owner isn't there: this stops accidents, scripts and
-// sandboxed apps (their proxy gives them none of these names), not malware with the user's rights (docs/phone.md)
+// A well-known name can be taken by any program that runs as the same user while its owner isn't there. So the caller must also run the very
+// file that was installed next to this service (the same inode: a path could be made up in a mount namespace). That stops scripts and
+// programs that only take the name, not malware that gets into one of Shelf's own apps or changes its program in flight (docs/phone.md)
+static bool runs(uint pid, const QString &program)
+{
+    struct stat its, ours;
+    return pid && ::stat(QByteArray("/proc/" + QByteArray::number(pid) + "/exe").constData(), &its) == 0
+        && ::stat(QFile::encodeName(QCoreApplication::applicationDirPath() + u"/../bin/"_s + program).constData(), &ours) == 0
+        && its.st_dev == ours.st_dev && its.st_ino == ours.st_ino;
+}
+
 bool PhoneService::only(std::initializer_list<const char *> names)
 {
     if (!calledFromDBus())
         return true;
-    for (const char *n : names)
-        if (connection().interface()->serviceOwner(QLatin1StringView(n)).value() == message().service())
+    auto *bus = connection().interface();
+    const QString caller = message().service();
+    for (const char *n : names) {
+        if (bus->serviceOwner(QLatin1StringView(n)).value() != caller)
+            continue;
+        const QString program = qstrcmp(n, kShell) == 0 ? u"shelf-shell"_s : qstrcmp(n, kFinder) == 0 ? u"shelf-finder"_s : u"shelf-phone"_s;
+        if (runs(bus->servicePid(caller).value(), program))
             return true;
+    }
     sendErrorReply(QDBusError::AccessDenied, u"Only for Shelf's own apps"_s);
     return false;
 }

@@ -6,6 +6,7 @@ import json
 import os
 import re
 import resource
+import shutil
 import socket
 import ssl
 import struct
@@ -25,7 +26,18 @@ import warnings  # noqa: E402
 from gi.repository import Gio, GLib  # noqa: E402
 
 warnings.simplefilter("ignore", ResourceWarning)
+# The service answers only the programs installed next to it: here this Python stands in for them
+PLACE = tempfile.TemporaryDirectory(prefix="shelf-phone-place-")
+BIN = Path(PLACE.name, "bin")
+BIN.mkdir()
+Path(PLACE.name, "lib").mkdir()
 LINK = sys.argv.pop(1)
+if inside := os.environ.get("SHELF_PHONE_LINK"):   # tools/dev/phone-sandbox.sh starts this one
+    os.environ["SHELF_PHONE_LINK"] = str(shutil.copy2(inside, Path(PLACE.name, "lib/inside")))
+else:
+    LINK = shutil.copy2(LINK, Path(PLACE.name, "lib/shelf-phone-link"))
+for program in ("shelf-phone", "shelf-shell", "shelf-finder"):
+    (BIN / program).symlink_to(os.path.realpath("/proc/self/exe"))
 if "/run/user/" in os.environ["DBUS_SESSION_BUS_ADDRESS"]:
     sys.exit("only on a private bus: dbus-run-session --config-file=tools/dev/bare-bus.conf -- test_link.py ...")
 threading.Thread(target=GLib.MainLoop().run, daemon=True).start()
@@ -839,6 +851,27 @@ class Texts(Service):
         t.join(5)
         self.assertEqual(out, ["gone"])
         self.refused(TEXTS.Threads, 5, why="gone")
+
+    def test_a_name_alone_opens_nothing(self):
+        """A program that holds the name of one of Shelf's apps, but isn't the one that was installed, gets no answer"""
+        denied = "org.freedesktop.DBus.Error.AccessDenied"
+        asks = {"shelf-phone": lambda: TEXTS.Threads(5), "shelf-shell": lambda: SHELL.Copied("x"), "shelf-finder": lambda: FINDER.SendFiles([])}
+        for program, ask in asks.items():
+            real = os.readlink(BIN / program)
+            for other in ("/usr/bin/true", "/nowhere"):
+                (BIN / program).unlink()
+                (BIN / program).symlink_to(other)
+                try:
+                    with self.assertRaises(Refused) as e:
+                        ask()
+                    self.assertEqual(e.exception.name, denied, (program, other))
+                finally:
+                    (BIN / program).unlink()
+                    (BIN / program).symlink_to(real)
+            try:
+                ask()
+            except Refused as e:   # no phone is there; but it was let in
+                self.assertNotEqual(e.name, denied, program)
 
     def test_only_for(self):
         """Other programs on the bus"""
