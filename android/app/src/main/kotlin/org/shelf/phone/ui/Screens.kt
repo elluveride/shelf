@@ -160,6 +160,8 @@ fun App(hub: Hub, pairer: Pairer, want: MutableList<String>) {
                 }
             }
         }
+        // the page fades out under the clock
+        if (hub.settings.pc != null) Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to look.colors.page, 0.6f to look.colors.page.copy(alpha = 0.85f), 1f to look.colors.page.copy(alpha = 0f)))) { Spacer(Modifier.statusBarsPadding().height(14.dp)) }
         if (hub.settings.pc == null) PairGlass(pairer, behind)
         else if (page.isNotEmpty()) {
             BackHandler { page = "" }

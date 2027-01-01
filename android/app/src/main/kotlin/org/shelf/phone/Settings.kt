@@ -12,7 +12,7 @@ import org.shelf.phone.protocol.Schema
 /** The PC this phone is paired with */
 class Pc(val name: String, val hash: ByteArray, val addresses: List<String>, val port: Int)
 
-/** What the app remembers, in its own private folder: the PC, the switches, the looks. No text, no notification, no file name. */
+/** What the app remembers, in its own private folder: the PC, the switches, the looks, and the texts that were sent from the PC (Texts.kt says why) */
 class Settings(context: Context) {
     private val p: SharedPreferences = context.getSharedPreferences("shelf", Context.MODE_PRIVATE)
 
@@ -35,11 +35,17 @@ class Settings(context: Context) {
         pc = it
     }
 
-    /** Everything that came from being paired */
+    /** Everything that came from being paired. The switches go as well: the next PC starts with nothing. */
     fun forget() {
-        p.edit { remove("name"); remove("hash"); remove("addresses"); remove("port"); remove("sent") }
+        p.edit { remove("name"); remove("hash"); remove("addresses"); remove("port"); remove("sent"); remove("on"); remove("texts") }
         pc = null
+        on = emptySet()
     }
+
+    /** What was sent from the PC, the newest 200, as JSON */
+    var texts: String
+        get() = p.getString("texts", "[]")!!
+        set(it) = p.edit { putString("texts", it) }
 
     fun contrast(yes: Boolean) { p.edit { putBoolean("contrast", yes) }; contrast = yes }
     operator fun get(s: Switch): Boolean = s.name in on

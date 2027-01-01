@@ -98,8 +98,8 @@ class Pc:
         threading.Thread(target=self._door, daemon=True).start()
 
     # ---- the line
-    def link(self, address="127.0.0.1"):
-        return f.link(self.port, self.hash, self.secret, [address])
+    def link(self, address="127.0.0.1", port=None):
+        return f.link(port or self.port, self.hash, self.secret, [address])
 
     def _door(self):
         while True:

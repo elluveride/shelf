@@ -8,6 +8,7 @@ import android.graphics.Path
 import android.view.KeyEvent
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.inputmethod.EditorInfo
 import org.shelf.phone.protocol.Message
 
 /** Touching and typing from the PC: its own switch, Android's own switch, and only while the PC shows the screen */
@@ -87,17 +88,30 @@ class ControlService : AccessibilityService() {
 
     fun type(text: String) {
         val line: InputMethod.AccessibilityInputConnection = inputMethod?.currentInputConnection ?: return
+        val about = inputMethod?.currentInputEditorInfo ?: return
         var plain = StringBuilder()
         fun flush() { if (plain.isNotEmpty()) { line.commitText(plain.toString(), 1, null); plain = StringBuilder() } }
         for (c in text) when (c) {
-            '\b' -> { flush(); key(line, KeyEvent.KEYCODE_DEL) }
-            '\n' -> { flush(); key(line, KeyEvent.KEYCODE_ENTER) }
+            '\b' -> { flush(); back(line) }
+            '\n' -> {
+                val action = about.imeOptions and EditorInfo.IME_MASK_ACTION
+                if (about.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0 || action == EditorInfo.IME_ACTION_NONE || action == EditorInfo.IME_ACTION_UNSPECIFIED) plain.append(c)
+                else { flush(); line.performEditorAction(action) }
+            }
             else -> plain.append(c)
         }
         flush()
     }
 
-    private fun key(line: InputMethod.AccessibilityInputConnection, code: Int) { line.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code)); line.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code)) }
+    /** Takes away the selection or the character before it. Not with a key: keys go another way and would overtake or miss what is typed after them. */
+    private fun back(line: InputMethod.AccessibilityInputConnection) {
+        val near = line.getSurroundingText(2, 0, 0)
+        when {
+            near == null -> { line.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL)); line.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL)) }
+            near.selectionStart != near.selectionEnd -> line.commitText("", 1, null)
+            else -> line.deleteSurroundingText(if (near.selectionStart >= 2 && near.text[near.selectionStart - 1].isLowSurrogate()) 2 else 1, 0)
+        }
+    }
 
     companion object { @Volatile var now: ControlService? = null }
 }

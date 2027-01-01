@@ -12,14 +12,19 @@ import android.database.ContentObserver
 import android.database.Cursor
 import android.net.Uri
 import android.provider.ContactsContract.PhoneLookup
+import android.provider.Telephony
 import android.telephony.PhoneNumberUtils
 import android.telephony.SmsManager
 import androidx.core.content.ContextCompat
+import org.shelf.phone.protocol.Json
 import org.shelf.phone.protocol.Message
 import org.shelf.phone.protocol.Names
 import java.util.concurrent.ScheduledFuture
 
-/** Conversations and sending. Everything is read from the phone when the PC asks; the app keeps no copy. */
+/**
+ * Conversations and sending. Everything is read from the phone when the PC asks. The app keeps only what it has sent itself: since Android 17 the phone
+ * hides such texts from it (docs/phone.md), and then the PC wouldn't show what was written there.
+ */
 class Texts(hub: Hub) : Feature(hub, Switch.Texts) {
     private fun may(p: String) = app.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
     private val names = HashMap<String, String?>()
@@ -118,7 +123,19 @@ class Texts(hub: Hub) : Feature(hub, Switch.Texts) {
                 if (c.getInt(1) == 5) put("failed", true)
             }
         }
-        return (sms + mms).sortedByDescending { it["when"] as Long }.take(most)
+        return (sms + mms + own(id, before, sms)).sortedByDescending { it["when"] as Long }.take(most)
+    }
+
+    private fun own(thread: Long, before: Long, seen: List<Map<String, Any?>>): List<Map<String, Any?>> = (Json.read(hub.settings.texts.encodeToByteArray(), 4) as List<*>).mapNotNull { x ->
+        val t = x as Map<*, *>
+        val at = (t["when"] as Double).toLong()
+        if ((t["thread"] as Double).toLong() != thread || at >= before || seen.any { it["out"] == true && it["text"] == t["text"] && kotlin.math.abs((it["when"] as Long) - at) < 120_000 }) null
+        else mapOf("id" to "p${t["when"].hashCode()}", "out" to true, "text" to t["text"], "when" to at)
+    }
+
+    private fun keep(to: String, text: String) {
+        val thread = runCatching { Telephony.Threads.getOrCreateThreadId(app, to) }.getOrNull() ?: return
+        hub.settings.texts = Json.write((Json.read(hub.settings.texts.encodeToByteArray(), 4) as List<*>).takeLast(199) + mapOf("thread" to thread, "text" to text, "when" to System.currentTimeMillis()))
     }
 
     private fun send(re: Int, id: String, to: String, text: String) {
@@ -140,6 +157,7 @@ class Texts(hub: Hub) : Feature(hub, Switch.Texts) {
                 if (!open) return
                 open = false
                 app.unregisterReceiver(this)
+                if (why == null) hub.later("texts") { keep(to, text) }
                 hub.done(re, why)
             }
         }
