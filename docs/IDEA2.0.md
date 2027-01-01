@@ -300,11 +300,11 @@ The system apps a Mac user touches daily are rebuilt in ShelfKit so they look an
 | System Settings | Partial | NetworkManagerQt, BluezQt, PulseAudioQt, PowerDevil, KScreen, AccountsService, CUPS | Add users and passwords need a polkit flow; Startup Disk display-only |
 | Quick Look | Done | Poppler-Qt6, QtMultimedia, sandboxed Office reader | Office charts, pictures and legacy .doc/.xls/.ppt |
 | Preview | Partial | Poppler-Qt6, qpdf, libheif | No real printer test; some PDF form widgets |
-| Screenshot | Done | KWin screenshot D-Bus, PipeWire | Mic and system audio in recordings untested |
+| Screenshot | Done | KWin screenshot D-Bus, PipeWire | Mic and system audio in recordings tested with made-up devices only |
 | Terminal | Done | konsolepart | Cmd+D needs one shortcut change |
 | Activity Monitor | Partial | KSystemStats, nouveau memory query | nouveau reports no GPU load or per-process GPU use; no energy source |
 | App Store | Partial | libflatpak (works), PackageKit | PackageKit not installed |
-| TextEdit | Done | QTextDocument, safe-save | No tables in rich text, no spelling |
+| TextEdit | Done | QTextDocument, safe-save | Tables and spelling are there; a table inside a table is not. |
 | Calculator | Done | Exact-fraction engine, Basic/Scientific/Programmer/Convert | Math Notes missing |
 | Archive Utility | Done | libarchive | Encrypted 7z/rar need the 7zip package |
 | Music | Done | YouTube Music in a dedicated Zen profile + Better Lyrics | Fidelity gaps in 6.8 |

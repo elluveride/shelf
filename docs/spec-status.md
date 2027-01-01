@@ -233,7 +233,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 |---|---|---|---|
 | Cmd+Shift+3, 4, 5, Space for a window, names, sound | done | screenshot-e2e.py †, tst_screenshots † | the first of two runs failed at load 28: the toolbar was slow to close, once over 5 s; cause not looked for |
 | Thumbnail: Markup, drag, swipe | done | textedit-e2e.py † | not dropped on a third-party app |
-| Recording | done | apps/screenshot/src/recorder.cpp | microphone and system audio never recorded in a test. Small |
+| Recording | partial | apps/screenshot/src/recorder.cpp, tools/dev/recording-sound.py (made-up devices, private sound server) | Computer Audio, Microphone, both and neither: the right tones and only those are in the file, as long as the picture within 0.3 s, in 11 of 12 recordings. Once (Computer Audio, drawn in software on a busy PC) the encoder stalled: the last 3 s of the picture were lost and 8 s of silence added before the watchdog saved the file. Cause unknown, not seen again in 8 more. Never with a real microphone or a hardware encoder |
 
 ## 5.13 Desktop and HUDs
 
@@ -249,7 +249,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | App | Status | Evidence | Open |
 |---|---|---|---|
 | **6.1 Finder**: four views, tabs, tags, path and status bar, Get Info, Go to Folder, rename, Trash, spring-loading, Applications | done | tst_finder †, apps-round-e2e.py †, day-e2e.py † | seven tag colours only |
-| 10,000 files | partial | tst_finder `bigFolder` †, finder-columns.py | Column view as smooth as with 200 files at 60 Hz, drawn in software; not measured at 240 Hz on the graphics card |
+| 10,000 files | partial | tst_finder `bigFolder` †, finder-columns.py (COLUMNS_ONLY=big: processor time of each frame without the drawing) | Work of a frame in Column view with 10,000 files: wheel 2.0 ms (95 %: 4.0), arrow key held 1.6 ms (was 10.4), scroll bar 2.4 ms (95 %: 4.1), in frames that carry two to three times the rows of one at 240 Hz. Drawn in software, never measured on the graphics card. A folder's first picture still takes up to 25 ms |
 | Connect to Server | owner | ConnectServer.qml | a real server |
 | **6.2 System Settings**: layout, search, links | done | captures †, tools/tests/test_settings_index.py †, spotlight-actions.test.mjs † | |
 | Panes | partial | all of the list exist; Settings' controls clicked one by one by click-round.sh | 25 rows are greyed out, each with its reason: "Settings rows that are greyed out" below. Seven that were grey work since 29 December: settings-rows.py ‡, light and dark. Input sources, VPN, text highlight, folder colour and Ctrl-scroll zoom work since the second round (settings-round.py ‡, settings-vpn ‡). VPN only against a stand-in for NetworkManager; OpenVPN files need networkmanager-openvpn. In Displays, High Dynamic Range and variable refresh rate appear for a display that can do it (displays-hdr.py against a stand-in; no such display here). Startup Disk and automatic login only show |
@@ -261,11 +261,11 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 | **6.5 Open and Save panels** | done | tst_portal †, panel-quicklook-e2e.py †; the pickers of Settings (account picture, VPN file) and the Setup Assistant get them too: file-panels.py, light and dark | |
 | Terminal: opacity and blur of the background, per profile | done | terminal-profiles-splits, see-through.py terminal † (without a graphics card) | 100 % by default; tab bar and title bar stay opaque |
 | **6.6 Terminal**: profiles, tabs, panes | done | terminal-profiles-splits †, terminal-e2e.py † | Cmd+D goes to KWin's Peek at Desktop until he moves that key; `shelf-firstrun` prints it |
-| **6.7 Activity Monitor**: looks like macOS 27's (SPEC-activity-monitor.md), columns to choose, menus, inspector, CPU Usage, CPU and GPU History, Dock icon | partial | proc fixtures and ui tests †, tools/dev/activity-e2e.py † | No source on Linux: energy per process, idle wake-ups, network per process. Nothing per process from nouveau for the GPU. It says so. Missing: Sample and the reports, the Dock tile's menu |
+| **6.7 Activity Monitor**: looks like macOS 27's (SPEC-activity-monitor.md), columns to choose, menus, inspector, Sample Process, CPU Usage, CPU and GPU History, Dock icon and the Dock tile's menu | done | proc fixtures and ui tests † (`sampleSaysWhatAProcessDoes`, `sampleOfABusyProcess`, `dockMenu`), shell-statusitems `menuOfTheApp`, tools/dev/activity-e2e.py † (part sample) | No source on Linux: energy per process, idle wake-ups, network per process. Nothing per process from nouveau for the GPU. It says so. Sample shows call stacks only where kernel.yama.ptrace_scope is 0, which Arch doesn't have; else it says why. No Spindump, no System Diagnostics: Apple's own reports |
 | **6.7 App Store**: Flathub | done | three CTest suites † | the real Flathub isn't part of a test |
 | App Store: Arch packages | done | [packagekit.md](packagekit.md): tst_appstore_packagekit †, store-e2e.sh ‡ against the real PackageKit in a sandbox, appstore-arch.py ‡ | not yet used on his PC; a new KWin or Qt version goes through shelf-update |
 | App Store: AUR | done, untested for real | [aur.md](aur.md): tst_appstore_aur, appstore-aur.py | build files read and agreed to first, built as the user in a sandbox; no package of the real AUR tried yet |
-| TextEdit | done | three CTest suites †, typing-e2e.py † | tables: later, by 12.6 |
+| TextEdit | done | three CTest suites † (`tablesSurvive`, `tableIsEditedAndSaved`, `listsSurvive`, `listsFromWord`, `tabStopsAndFaces`, `tablesFromTheMenu`), typing-e2e.py †, tools/dev/textedit-tables.py | Typeface pop-up, list pop-up, ruler (indents, tab stops), Format > Table. A table inside a table, a list with odd numbering and overrides can't be kept: the file is then never saved over without asking. Borders are drawn one by one; row heights, shading patterns and hyphen bullets (shown as a dot) are only kept in the file. Never opened in Word or on a Mac |
 | Calculator: Basic, Scientific, Programmer, Convert | done | three engines against oracles † | Math Notes: 1.1 |
 | Archive Utility | done | archive-core †, archive-e2e.py † | locked 7z and rar need 7zip |
 | Disk Utility, Font Book, Console, System Information | dropped (later) | | |
@@ -374,7 +374,7 @@ lights. With a header bar of its own it has one cross on the right, unless Shelf
 |---|---|---|---|
 | Blind test, 30 items | owner | | after M6; a Mac user, matched clips |
 | Geometry within 1 device pixel | partial | tools/dev/fidelity-layout.py, pass or fail per edge at 2x: menu bar, menus, Dock, banner, Spotlight, Apps, and the contents of Settings (Appearance, light and dark), Finder, TextEdit's bar, Control Center, Notification Center; the four edges that were 2 px off pass; test_fidelity.py | two edges 1.1 px off (Control Center's backward symbol, Mail's icon in Notification Center), two on a dark still that differs from the light one; reasons in fidelity-layout.json. Settings' other panes and other windows aren't measured |
-| Text within 0.5 px, same line breaks | partial | tools/dev/fidelity-layout.py, every letter: menu bar, menus, sidebars, and the contents of Settings (Appearance, light and dark), Finder, TextEdit's bar, Control Center, Notification Center, banner, Spotlight | seven pieces of text have a letter 0.6-0.9 px off or stand 0.5 pt too high, one Apple caption is off its own middle; listed in fidelity-layout.json. Rows that stand elsewhere because Shelf's list differs are judged by their spacing. TextEdit has no typeface pop-up, list pop-up or ruler |
+| Text within 0.5 px, same line breaks | partial | tools/dev/fidelity-layout.py, every letter: menu bar, menus, sidebars, and the contents of Settings (Appearance, light and dark), Finder, TextEdit's bar, Control Center, Notification Center, banner, Spotlight | seven pieces of text have a letter 0.6-0.9 px off or stand 0.5 pt too high, one Apple caption is off its own middle; listed in fidelity-layout.json. Rows that stand elsewhere because Shelf's list differs are judged by their spacing. |
 | Solid colours within ΔE 1.5 | done | tools/dev/fidelity.py: 62 places in 7 windows at 2x, all pass; test_fidelity.py | only Calculator in Dark; sidebars let the wallpaper through and aren't compared; a tag's green beside a file name is paler on Apple's (93 210 122), the other six there are unknown |
 | Glass: mean 4, 99th percentile 16 levels | partial | tools/dev/fidelity.py, every pixel of the places in desktop-shading.py and center-shading.py. Mean / 99th percentile: light menu 3.2 / 11 (was 4.0 / 10), dark menu 3.9 / 12 (was 5.5 / 14, too blue), light Dock 1.9 / 15, dark Dock 1.8 / 15, banner 1.9 / 5. Menus over ten more backdrops: SPEC-desktop-motion.md 8. Labels: text-contrast.py ‡ | **over**: centre panels 3.7 / 21 (was 4.2 / 26), where Apple's own white labels fall under 4.5:1 and in one corner; light Control Center 33 / 69 (darker on purpose [K17]). Dark Control Center only from a recording: 3.4 / 32. No dark banner |
 | Shadow within 1 % | done | 0.4 % | |
@@ -432,7 +432,7 @@ a finger count). Any sideways scroll would look the same. It would take raw touc
 | Custom highlight colour | done | settings-round.py ‡ | Shelf's own apps; folder colour is there too |
 | 1x, 1.25x, 1.5x, 2x | done | scale-walk.py up to 1.75 and at 2x (app windows, Terminal's blocks), settings-shots.sh at 2x; panel-fit.py: every panel and menu inside 1024 x 640 at 1x, 1.25x and 2x, 1280 x 720 and 1024 x 640 at 1.5x, 1440 x 900 at 2x; the pictures at 2x compared with those at 1x: nothing moved, nothing only scaled up | in a nested KWin, not on a real 2x display |
 | Empty, first launch, error, offline | done | app-states.py, below | |
-| Right-to-left text, very long names | partial | tools/dev/long-names.py, light and dark: Finder, menu bar, menus, notifications, 12 Settings panes, TextEdit, Preview, App Store, Jarvis, Activity Monitor and the lock screen in its test mode, every text measured: none cut without an ellipsis, none over another | no layout is mirrored. Not measured: what a widget app paints itself (TextEdit's and Preview's titles, looked at only), the login screen, the lock screen with its password field open |
+| Right-to-left text, very long names | partial | tools/dev/long-names.py, light and dark: no text cut without an ellipsis, none over another, tools/dev/right-to-left.py (Hebrew, light) | Mirrored when the system's language is written right to left: menu bar, menus and submenus with their arrow keys, Dock with its drag and keys, banners, Notification Center, ShelfKit's MenuList, SectionChevron and Scroller. Not mirrored: Control Center's tiles (it only opens at the left), Spotlight, Apps, widgets, a stack's fan, the apps' own windows, title bars with their buttons (KWin), desktop icons, login and lock screen. Shelf has no Hebrew or Arabic translation |
 
 ## 12.5 to 12.7 Third-party apps, backlog, reference pack
 
@@ -476,12 +476,18 @@ Where the spec disagrees with itself or with Apple's pictures. Nothing was chang
 
 ## What is left without the owner, most noticeable first
 
+**Phone (1 January, [phone.md](phone.md)):** the signed app was tried against the real service in an emulator: pairing, notifications, texts,
+files, clipboard, pages, calls, Now Playing, screen, camera, scan. 73 service tests pass under ASan/UBSan and in the unit's sandbox. Open: a
+real phone and real Wi-Fi; Focus and the PC's own players on the phone (only the phone's half is there, its switch is grey).
+
+**A hanging KWin** is ended and replaced (`shelf-kwin-rescue`, [hardware.md](hardware.md)): shown in the VM, never with a real killed channel.
+
 Counted on 28 December, with every branch merged up to noon.
 
 The next features are in 10.1 of the spec. Of what was planned before, this is open:
 
 1. Column view with 10,000 files at 240 Hz on the graphics card. Done meanwhile: hiding the menu bar, sound timing (sound-timing.py), the shell's stall at a restart (restart-stall.py).
-2. Mirrored layouts for right-to-left languages. Large; he uses none.
+2. Right to left: the shell is mirrored; the apps, Control Center, Spotlight, login and lock screen are not. He uses none.
 3. Accents in other people's apps (tools/input-method). Large.
 4. Memory: within both budgets on his desk ("29 December: the whole session" below). What is left there changes something he would notice.
 
@@ -757,16 +763,18 @@ Badge application icon, Displays have separate Spaces, notifications when mirror
 only by unit test), Keyboard navigation, Text Replacements (TextEdit and Jarvis' longer fields, not other people's apps), Night Shift
 until tomorrow, Set time and date automatically (against a stand-in for timedated; the real password dialog wasn't tried).
 
+Built on 1 January, tried with stand-ins only, light only (tools/dev/settings-rows.py gif, wall, battery, speech, hover; displays-hdr.py):
+Auto-play animated images (WebP needs qt6-imageformats), Show on all Spaces off (a picture per Space; one display tried), battery history
+(no laptop tried), notifications when the display is sleeping (no sleeping display tried), VoiceOver through Orca and Read & Speak through
+speech-dispatcher (neither was ever heard), Hover Text (Settings and TextEdit; not in Qt's text fields with several lines), a display's
+color profile (no real display tried).
+
 | Row | Why it is grey | What it would take |
 |---|---|---|
-| Accessibility: VoiceOver | no screen reader comes with Shelf | the packages orca and speech-dispatcher, a switch, and a test with a real voice |
-| Accessibility: Read & Speak | no speech engine | speech-dispatcher or a voice of Jarvis' own |
 | Accessibility: Voice Control | nothing listens for it | large: speech recognition and names for everything on screen |
-| Accessibility > Motion: Auto-play animated images | Shelf's apps show the first picture only | Quick Look and Preview would have to play them first |
 | Accessibility > Zoom: trackpad gesture | KWin's zoom has none | KWin work and a touchpad |
-| Accessibility > Zoom: Hover Text | no text under the pointer is known | medium: AT-SPI of the window under the pointer |
 | Battery: Charging | a limit is written by root | a small root helper with polkit, and a laptop |
-| Battery: last 24 hours, 10 days | nothing is recorded | UPower keeps a history that could be read; needs a laptop to judge |
+| Displays: Advanced… | there are no more options | - |
 | Battery: Options… | there are none | - |
 | Battery and Displays: help button | there is no help book | a help book |
 | Focus: Share across devices, Focus status | nobody to share with | - |
@@ -774,12 +782,9 @@ until tomorrow, Set time and date automatically (against a stand-in for timedate
 | Mouse: More Gestures, Smart zoom | a Magic Mouse's surface | - |
 | Trackpad: More Gestures | the gestures are fixed | KWin work and a touchpad |
 | Trackpad: Look up, Smart zoom | there is no such gesture | a touchpad; Look Up needs the word under the pointer as well |
-| Notifications: when display is sleeping | the display stays dark | small in code, but only a real display that sleeps can prove it |
 | Desktop & Dock: Stage Manager | not built | large (KWin) |
 | Wallpaper Engine wallpapers (owner, 30 Dec) | built (docs/wallpaper-engine.md); tst_livewallpaper and a stand-in player in a nested session | the real player and a real graphics card are untried |
-| Wallpaper: Show on all Spaces | one wallpaper for all Spaces | medium: a picture per Space, also in Mission Control and while Spaces slide (KWin) |
 | Keyboard: Press Globe key to | PC keyboards don't send it | - |
-| Displays: Advanced… | no choice of a color profile | small: kscreen-doctor can set one, but KWin's nested displays can't, so it needs his display |
 | Users & Groups: Add Group… | the accounts service has no groups | a root helper |
 | Users & Groups: Automatically log in as | SDDM's file belongs to root | a root helper; it is a way in without a password, so his decision |
 
