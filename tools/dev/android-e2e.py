@@ -620,6 +620,7 @@ def main():
             adb("uninstall", ME)
             said = adb("install", apk, t=300)
         print(apk.name, said.splitlines()[-1])
+    shell("settings put global hide_error_dialogs 1")      # a slow emulator's "System UI isn't responding" would cover everything
     shell("pm grant org.shelf.stage android.permission.POST_NOTIFICATIONS; locksettings set-disabled true; settings put secure immersive_mode_confirmations confirmed; cmd media_session volume --stream 4 --set 1")
     p = fakepc.Pc(Path(tempfile.gettempdir()) / "shelf-e2e-pc")
     if "pair" in chosen:

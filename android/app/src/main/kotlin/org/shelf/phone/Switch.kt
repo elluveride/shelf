@@ -26,7 +26,7 @@ enum class Switch(val title: String, val what: String, val why: String, val asks
         limits = "Android doesn't let apps read the clipboard in the background. Send it from here, from the share sheet or with the tile in Quick Settings."),
     Pages("Web pages", "Open a page here that is open on the PC", "A page from the PC arrives as a notification.", listOf(P.POST_NOTIFICATIONS)),
     Ring("Find this phone", "Let the PC ring it, even when it is silent", "While it rings, a notification lets you stop it.", listOf(P.POST_NOTIFICATIONS)),
-    Media("Now Playing", "Control music and videos on both devices", "To see what plays on this phone, Shelf needs access to notifications. Android has no separate one for players.", listOf(P.POST_NOTIFICATIONS), Access.Notes),
+    Media("Now Playing", "See on the PC what plays here, and control it there", "To see what plays on this phone, Shelf needs access to notifications. Android has no separate one for players.", listOf(P.POST_NOTIFICATIONS), Access.Notes),
     Calls("Calls", "See who is calling; silence, decline or answer", "To say who is calling, Shelf needs to know about calls, their number and your contacts.",
         listOf(P.READ_PHONE_STATE, P.READ_CALL_LOG, P.ANSWER_PHONE_CALLS, P.READ_CONTACTS), limits = "The voices stay on the phone, or on its headset."),
     Screen("Screen", "Show this phone's screen on the PC", "The PC can ask for the screen. Android then asks you here, every time.", listOf(P.POST_NOTIFICATIONS), limits = "Android ends it when the phone is locked. Passwords and some apps stay black."),

@@ -128,13 +128,14 @@ class Video(private val hub: Hub) {
             val go = PendingIntent.getActivity(hub.app, 9, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             hub.tell.show("video", Tell.OTHER, hub.tell.builder("ask").setContentTitle(title).setContentText(text).setContentIntent(go).setAutoCancel(true).setCategory(Notification.CATEGORY_CALL)
                 .addAction(Notification.Action.Builder(null, "Show", go).build()).addAction(hub.tell.button("video/no", "No") { refuse("refused") }).setTimeoutAfter(60000).build())
+            hub.question("video", title, text, "Show") { yes -> if (yes) hub.app.startActivity(open) else refuse("refused") }
         }
         offered = ""
         hub.after(60, "video") { if (wanted === w && !running) refuse("timeout") }
     }
 
     @Synchronized fun refuse(why: String) {
-        hub.tell.hide("video", Tell.OTHER)
+        hub.unask("video")
         wanted?.let { if (!running) { hub.done(it.re, why); wanted = null } }
     }
 
@@ -144,7 +145,7 @@ class Video(private val hub: Hub) {
         val first = encoder == null
         encoder?.end()
         hub.dropPictures()
-        if (first) { count.fill(0); hub.tell.hide("video", Tell.OTHER); hub.done(w.re) } else synchronized(count) { count[1] = count[0] }
+        if (first) { count.fill(0); hub.unask("video"); hub.done(w.re) } else synchronized(count) { count[1] = count[0] }
         stopping = stop
         val e = Encoder(hub, w.id, width, height, w.fps, count)
         encoder = e

@@ -359,8 +359,10 @@ private fun FeaturesPage(hub: Hub, turn: (Switch, Boolean) -> Unit, apps: () -> 
     @Composable fun rows(vararg list: Switch) = list.filter { it in hub.offered }.forEachIndexed { i, s ->
         if (i > 0) Rule()
         val (symbol, color) = symbol(s)
-        val on = hub.settings[s]
-        SwitchRow(s.title, if (on && !s.ready(context)) "Android hasn't allowed it yet. Turn it off and on again." else s.what, on, symbol, color) { turn(s, it) }
+        // a PC that doesn't know of it: the switch would do nothing
+        val no = s == Switch.Focus && hub.pcCan.isNotEmpty() && "focus" !in hub.pcCan
+        val on = hub.settings[s] && !no
+        SwitchRow(s.title, if (no) "Shelf on this PC can't do this yet" else if (on && !s.ready(context)) "Android hasn't allowed it yet. Turn it off and on again." else s.what, on, symbol, color, !no) { turn(s, it) }
         if (s == Switch.Notifications && on) { Rule(); Item("Apps", "Choose whose notifications stay here", press = apps) { Icon(Symbol.Forward, LocalLook.current.colors.secondary, size = 18.dp) } }
     }
     Group("What comes in", "RCS chats and one-time codes are hidden by Android, so the PC may not show everything.") { rows(Switch.Notifications, Switch.Texts, Switch.Calls) }

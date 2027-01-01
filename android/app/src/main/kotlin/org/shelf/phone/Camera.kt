@@ -49,13 +49,17 @@ class Camera(hub: Hub, private val video: Video) : Feature(hub, Switch.Camera) {
     override fun words() = listOf("camera", "scan")
     override fun changed() { if (!on && video.running && video.wanted?.what == "camera") video.stop("stopped") }
 
+    override fun forgotten() = hub.unask("scan")
+
     override fun hear(m: Message): Boolean {
         when {
             m.name == "scan.start" -> {
                 hub.done(m.int("re"), if (on) null else "not-allowed")
                 if (!on) return true
-                val go = android.app.PendingIntent.getActivity(app, 11, Intent(app, ScanActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), android.app.PendingIntent.FLAG_IMMUTABLE)
+                val open = Intent(app, ScanActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val go = android.app.PendingIntent.getActivity(app, 11, open, android.app.PendingIntent.FLAG_IMMUTABLE)
                 hub.tell.show("scan", Tell.OTHER, hub.tell.builder("ask").setContentTitle("${hub.pcName} wants a scanned document").setContentText("Press here to scan it").setContentIntent(go).setAutoCancel(true).setTimeoutAfter(600_000).build())
+                hub.question("scan", "${hub.pcName} wants a scanned document", "Take the pages with this phone's camera. They go to the PC as one file.", "Scan") { yes -> hub.unask("scan"); if (yes) app.startActivity(open) }
             }
             m.name == "video.start" && m.text("what") == "camera" -> {
                 if (!on) hub.done(m.int("re"), "not-allowed") else video.ask(m, "${hub.pcName} wants to use this camera", "It starts when you press here, and stops when you say so.", CameraActivity::class.java)

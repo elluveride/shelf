@@ -83,6 +83,12 @@ class Hub(val app: Context) {
     var pcCan by mutableStateOf(emptySet<String>())
         private set
     val questions = mutableStateListOf<Question>()
+    /** In the app as well as in a notification: several of them are folded into one, and a press on that only opens the app */
+    fun question(id: String, title: String, text: String, yes: String, decide: (Boolean) -> Unit) = tell.main.post {
+        questions.removeAll { it.id == id }
+        questions += Question(id, title, text, yes, "No") { answer -> questions.removeAll { it.id == id }; safely("answer") { decide(answer) } }
+    }
+    fun unask(id: String) { tell.hide(id, Tell.OTHER); tell.main.post { questions.removeAll { it.id == id } } }
     /** The app is open and in front */
     var visible = false
         set(yes) { field = yes; if (yes) { connect(); line.wake(); refresh() } }
