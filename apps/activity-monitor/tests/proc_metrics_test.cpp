@@ -22,7 +22,10 @@ static void testProcStat()
     auto m = parseProcStat(fixture, 4096);
     assert(m && m->utime == 12 && m->stime == 13 && m->rssBytes == 25 * 4096ULL);
     assert(m->ppid == 1 && m->pgrp == 2);
+    assert(m->state == 'S' && m->minorFaults == 7 && m->majorFaults == 9 && m->threads == 20 && m->startTicks == 22 && m->virtualBytes == 23);
+    assert(m->comm == "name with ) paren");
     assert(!parseProcStat("garbage", 4096));
+    assert(!parseProcStat("7 (cut) S 1 2 3", 4096));
 }
 
 static void testStatus()
@@ -34,6 +37,20 @@ static void testStatus()
     auto threads = parseStatusThreads(status);
     assert(threads && *threads == 7);
     assert(!parseStatusThreads("Name: x\n"));
+}
+
+static void testStatusMemoryAndSwitches()
+{
+    const auto s = parseProcStatus("Uid:\t5\t5\t5\t5\nVmSwap:\t  12 kB\nRssAnon:\t 100 kB\nRssFile:\t 20 kB\nRssShmem:\t 3 kB\nThreads:\t4");
+    assert(s.uid == 5u && s.threads == 4 && s.privateBytes == 100 * 1024 && s.sharedBytes == 23 * 1024 && s.swapBytes == 12 * 1024);
+    assert(!parseProcStatus("").uid && !parseProcStatus("Uid:").uid);
+    assert(parseContextSwitches("Threads:\t1\nvoluntary_ctxt_switches:\t150\nnonvoluntary_ctxt_switches:\t7\n") == 157);
+}
+
+static void testCores()
+{
+    const auto cores = parseCores("cpu  9 9 9 9 9 9 9 9 0 0\ncpu0 1 2 3 4 5 6 7 8 0 0\ncpu3 1 1 1 1 1 1 1 1 0 0\nintr 5 cpu1\n");
+    assert(cores.size() == 2 && cores.count(0) && cores.count(3));   // the others are switched off
 }
 
 static void testCpu()
@@ -74,6 +91,16 @@ static void testPressure()
     auto p = parsePressure("some avg10=1.25 avg60=0.50 avg300=0.10 total=123\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\n");
     assert(p && near(*p, 1.25));
     assert(!parsePressure("full avg10=0.00\n"));
+    assert(near(*parsePressure("some avg10=1.25 total=1\nfull avg10=0.75 total=0\n", "full"), 0.75));
+    MemorySummary m;
+    m.totalBytes = 1000;
+    m.availableBytes = 500;
+    assert(pressureLevel(m, 0.0, 0.0) == 0 && pressureLevel(m, {}, {}) == 0);   // a kernel without PSI
+    assert(pressureLevel(m, 12.0, 0.0) == 1 && pressureLevel(m, 40.0, 11.0) == 2);
+    m.availableBytes = 60;
+    assert(pressureLevel(m, 0.0, 0.0) == 1);
+    m.availableBytes = 20;
+    assert(pressureLevel(m, 0.0, 0.0) == 2);
 }
 
 static void testIo()
@@ -142,9 +169,11 @@ static void testFormat()
     assert(formatCpuTime(602.52) == u"10:02.52");
     assert(formatCpuTime(3723.45) == u"1:02:03.45");
     assert(formatCpuTime(0) == u"0.00");
-    assert(formatBytes(0) == u"Zero bytes");
+    assert(formatBytes(0) == u"0 bytes");
     assert(formatBytes(512) == u"512 bytes");
-    assert(formatBytes(1536) == u"1.5 KB");
+    assert(formatBytes(1536) == u"2 KB");
+    assert(formatRate(2048.4) == u"2 KB" && formatRate(-3) == u"0 bytes");   // the label says "/sec"
+    assert(formatDuration(8.65) == u"8:39" && formatDuration(0) == u"0:00");
     assert(formatBytes(quint64(12.3 * 1024 * 1024)) == u"12.3 MB");
     assert(formatBytes(16ULL * 1024 * 1024 * 1024) == u"16.00 GB");
     assert(formatCount(2928) == u"2,928" && formatCount(12) == u"12");
@@ -183,6 +212,8 @@ int main()
 {
     testProcStat();
     testStatus();
+    testStatusMemoryAndSwitches();
+    testCores();
     testCpu();
     testMemory();
     testPressure();

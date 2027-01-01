@@ -32,6 +32,6 @@ int main(int argc, char **argv)
     window.winId();
     am::installWindowShadow(window.windowHandle(), shelf::tokens::windowRadius);
     window.show();
-    sampler.start(2000);   // Activity Monitor's "Often (2 sec)" update frequency
+    sampler.start(sampler.interval());   // View > Update Frequency, 5 s unless changed
     return app.exec();
 }

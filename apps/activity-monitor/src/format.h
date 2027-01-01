@@ -20,11 +20,9 @@ inline QString formatCpuTime(double seconds)
     return tail;
 }
 
-// Byte sizes in Activity Monitor style: binary multiples with KB/MB/GB labels ("16.00 GB", "12.3 MB", "512 bytes")
+// Byte sizes in Activity Monitor style: binary multiples with KB/MB/GB labels ("16.00 GB", "12.3 MB", "901 KB", "0 bytes")
 inline QString formatBytes(quint64 bytes)
 {
-    if (bytes == 0)
-        return QStringLiteral("Zero bytes");
     if (bytes < 1024)
         return QStringLiteral("%1 bytes").arg(bytes);
     static const char *const units[] = {"KB", "MB", "GB", "TB", "PB"};
@@ -34,12 +32,12 @@ inline QString formatBytes(quint64 bytes)
         v /= 1024.0;
         ++i;
     }
-    return QStringLiteral("%1 %2").arg(v, 0, 'f', i >= 2 ? 2 : 1).arg(QLatin1String(units[i]));
+    return QStringLiteral("%1 %2").arg(v, 0, 'f', std::min(i, 2)).arg(QLatin1String(units[i]));
 }
 
 inline QString formatRate(double bytesPerSecond)
 {
-    return formatBytes(quint64(std::llround(std::max(0.0, bytesPerSecond)))) + QStringLiteral("/s");
+    return formatBytes(quint64(std::llround(std::max(0.0, bytesPerSecond))));   // the label says "/sec"
 }
 
 inline QString formatCount(quint64 n)
@@ -55,4 +53,10 @@ inline QString formatPercent(double percent)   // summary panel: "2.04%"
 inline QString formatPercentColumn(double percent)   // % CPU column: "4.7"
 {
     return QString::number(percent, 'f', 1);
+}
+
+inline QString formatDuration(double hours)   // "8:39"
+{
+    const qint64 minutes = std::llround(std::max(0.0, hours) * 60);
+    return QStringLiteral("%1:%2").arg(minutes / 60).arg(minutes % 60, 2, 10, QLatin1Char('0'));
 }
