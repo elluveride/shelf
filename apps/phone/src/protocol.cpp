@@ -146,7 +146,9 @@ const Limits &limits()
         const QJsonObject o = spec()[u"limits"].toObject();
         const auto n = [&o](QLatin1StringView k) { return o[k].toInt(); };
         return Limits{spec()[u"version"].toInt(), spec()[u"port"].toInt(), n("frameNew"_L1), n("frame"_L1), n("depth"_L1), n("perSecond"_L1), n("burst"_L1),
-                      n("strangers"_L1), n("seconds"_L1), n("pairSeconds"_L1), n("pairTries"_L1)};
+                      n("strangers"_L1), n("seconds"_L1), n("pairSeconds"_L1), n("pairTries"_L1),
+                      n("fileChunk"_L1), n("fileWindow"_L1), n("fileOffers"_L1), n("fileAskSeconds"_L1), n("fileKeepSeconds"_L1),
+                      n("videoChunk"_L1), n("videoPicture"_L1), n("videoBehind"_L1), n("videoPerSecond"_L1)};
     }();
     return l;
 }
@@ -171,6 +173,33 @@ Taken takeFrame(QByteArray &buffer, int limit)
     Taken t{Taken::Frame, quint8(buffer[4]), buffer.sliced(5, size - 1)};
     buffer.remove(0, qsizetype(size) + 4);
     return t;
+}
+
+std::optional<FileHead> takeFileHead(const QByteArray &p, QByteArrayView &data)
+{
+    constexpr int size = 14;
+    if (p.size() <= size || p.size() > size + limits().fileChunk)
+        return {};
+    data = QByteArrayView(p).sliced(size);
+    return FileHead{qFromBigEndian<quint32>(p.constData()), qFromBigEndian<quint16>(p.constData() + 4), qFromBigEndian<quint64>(p.constData() + 6)};
+}
+
+std::optional<VideoHead> takeVideoHead(const QByteArray &p, QByteArrayView &data)
+{
+    constexpr int size = 13;
+    if (p.size() <= size || p.size() > size + limits().videoChunk || quint8(p[8]) > 7)
+        return {};
+    data = QByteArrayView(p).sliced(size);
+    return VideoHead{qFromBigEndian<quint32>(p.constData()), qFromBigEndian<quint32>(p.constData() + 4), quint8(p[8]), qFromBigEndian<quint32>(p.constData() + 9)};
+}
+
+QByteArray fileFrame(const FileHead &h, QByteArrayView data)
+{
+    QByteArray out(14, Qt::Uninitialized);
+    qToBigEndian(h.offer, out.data());
+    qToBigEndian(h.file, out.data() + 4);
+    qToBigEndian(h.at, out.data() + 6);
+    return frame(out.append(data), FileFrame);
 }
 
 Checked check(Side side, const QByteArray &payload)
@@ -227,7 +256,7 @@ QString text64(const QByteArray &data)
 std::optional<QByteArray> data64(const QString &text, int size)
 {
     const auto r = QByteArray::fromBase64Encoding(text.toLatin1(), QByteArray::Base64UrlEncoding | QByteArray::AbortOnBase64DecodingErrors);
-    if (!r || r->size() != size || text64(*r) != text)
+    if (!r || (*r).size() != size || text64(*r) != text)
         return {};
     return *r;
 }
@@ -288,6 +317,47 @@ int smsParts(const QString &text)
             return int(text.size() <= 70 ? 1 : (text.size() + 66) / 67);
     }
     return int(places <= 160 ? 1 : (places + 152) / 153);
+}
+
+bool goodPage(const QString &url)
+{
+    static const QRegularExpression form(uR"(\A(?i:https?)://([A-Za-z0-9.-]{1,253}|\[[0-9A-Fa-f:.]{2,45}\])(:[0-9]{1,5})?([/?#][!#-;=?-\[\]_a-z~]*)?\z)"_s);
+    return url.size() <= 2048 && form.match(url).hasMatch();
+}
+
+// The same as safe_name() in tools/dev/fakephone.py
+QString safeName(const QString &given)
+{
+    const auto hidden = [](char16_t u) {   // control and direction characters, and what nobody sees
+        return u < 0x20 || (u >= 0x7f && u <= 0x9f) || u == 0xad || u == 0x61c || u == 0x180e || (u >= 0x200b && u <= 0x200f) || (u >= 0x2028 && u <= 0x202e)
+            || (u >= 0x2060 && u <= 0x206f) || u == 0xfeff || (u >= 0xfff9 && u <= 0xfffb);
+    };
+    QString name;
+    for (qsizetype i = std::max(given.lastIndexOf(u'/'), given.lastIndexOf(u'\\')) + 1; i < given.size(); ++i) {
+        const QChar c = given[i];
+        if (c.isHighSurrogate() && i + 1 < given.size() && given[i + 1].isLowSurrogate()) {
+            name += c;
+            name += given[++i];
+        } else if (!c.isSurrogate() && !hidden(c.unicode())) {
+            name += c == u':' ? QChar(u'-') : c;
+        }
+    }
+    const auto edge = [](QChar c) { return c == u' ' || c == u'.'; };
+    while (!name.isEmpty() && edge(name.front()))
+        name.remove(0, 1);
+    while (!name.isEmpty() && edge(name.back()))
+        name.chop(1);
+    if (name.isEmpty())
+        return u"file"_s;
+    const qsizetype dot = name.lastIndexOf(u'.');
+    QString stem = name, end;
+    if (dot > 0 && QStringView(name).sliced(dot + 1).toUtf8().size() <= 16) {
+        stem = name.first(dot);
+        end = name.sliced(dot);
+    }
+    while ((stem + end).toUtf8().size() > 200)
+        stem.chop(stem.back().isLowSurrogate() ? 2 : 1);
+    return stem + end;
 }
 
 QString oneLine(const QString &text)

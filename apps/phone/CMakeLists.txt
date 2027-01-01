@@ -8,6 +8,8 @@ qt_add_library(shelfphonelink STATIC
     src/identity.h src/identity.cpp
     src/link.h src/link.cpp
     src/notes.h src/notes.cpp
+    src/files.h src/files.cpp
+    src/mpris.h src/mpris.cpp
     src/service.h src/service.cpp)
 qt_add_resources(shelfphonelink "phone_protocol" PREFIX /phone FILES protocol.json)
 target_include_directories(shelfphonelink PUBLIC src)

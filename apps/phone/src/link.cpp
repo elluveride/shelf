@@ -22,7 +22,7 @@ using phone::limits;
 static constexpr int kQuietMs = 240000, kPongMs = 60000;   // a phone that says nothing is asked, and given up a minute later
 
 struct PhoneLink::Peer {
-    QSslSocket *socket;
+    QSslSocket *socket = nullptr;
     QByteArray buffer, hash;
     QString name;
     QTimer patience;          // a stranger's, or the wait for a pong
@@ -198,7 +198,8 @@ void PhoneLink::welcome(qintptr descriptor)
     c.setSslOption(QSsl::SslOptionDisableSessionPersistence, true);
     s->setSslConfiguration(c);
 
-    auto *p = new Peer{s, {}, {}, {}, {}, {}, {}};
+    auto *p = new Peer;
+    p->socket = s;
     p->refill.start();
     p->heard.start();
     p->patience.setSingleShot(true);
@@ -210,6 +211,7 @@ void PhoneLink::welcome(qintptr descriptor)
             p->hash = phone::hash(c.toDer());
     });
     connect(s, &QSslSocket::readyRead, this, [this, p] { read(p); });
+    connect(s, &QSslSocket::encryptedBytesWritten, this, [this, p] { if (p == m_phone && roomForData()) Q_EMIT drained(); });
     connect(s, &QSslSocket::disconnected, this, [this, p] { drop(p); });
     connect(s, &QSslSocket::errorOccurred, this, [this, p] { if (!p->socket->isEncrypted()) drop(p); });
     s->startServerEncryption();
@@ -227,6 +229,11 @@ void PhoneLink::read(Peer *p)
         const phone::Taken t = phone::takeFrame(p->buffer, p->known ? limits().frame : limits().frameNew);
         if (t.what == phone::Taken::Nothing)
             return;
+        if (p->known && (t.kind == phone::FileFrame || t.kind == phone::VideoFrame)) {   // limited by what was agreed on, not by their number
+            p->heard.restart();
+            Q_EMIT data(t.kind, t.payload);
+            continue;
+        }
         const double full = limits().burst;
         p->messages = std::min(full, p->messages + p->refill.restart() * limits().perSecond / 1000.0) - 1;
         if (p->messages < 0)
@@ -442,6 +449,23 @@ void PhoneLink::hangUp(const QString &why)
 bool PhoneLink::say(const QString &name, QJsonObject fields)
 {
     return m_phone && tell(m_phone, name, std::move(fields));
+}
+
+bool PhoneLink::roomForData() const
+{
+    return m_phone && m_phone->socket->bytesToWrite() + m_phone->socket->encryptedBytesToWrite() < 2 * limits().fileChunk;
+}
+
+void PhoneLink::sendData(const QByteArray &frame)
+{
+    if (m_phone)
+        m_phone->socket->write(frame);
+}
+
+void PhoneLink::refuse()
+{
+    if (m_phone)
+        farewell(m_phone, u"bad-message"_s);
 }
 
 bool PhoneLink::tell(Peer *p, const QString &name, QJsonObject fields)

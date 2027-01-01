@@ -49,11 +49,11 @@ bool make(QByteArray &key, QByteArray &certificate)
         return false;
     serial[0] = (serial[0] & 0x7f) | 0x40;   // positive, and never short
     const std::unique_ptr<BIGNUM, Free<BN_free>> number(BN_bin2bn(serial, sizeof serial, nullptr));
-    X509_NAME *name = X509_get_subject_name(x.get());
-    const bool ok = number && BN_to_ASN1_INTEGER(number.get(), X509_get_serialNumber(x.get())) && X509_set_version(x.get(), 2)
+    const std::unique_ptr<X509_NAME, Free<X509_NAME_free>> name(X509_NAME_new());
+    const bool ok = number && name && BN_to_ASN1_INTEGER(number.get(), X509_get_serialNumber(x.get())) && X509_set_version(x.get(), 2)
         && ASN1_TIME_set_string_X509(X509_getm_notBefore(x.get()), "20200101000000Z") && ASN1_TIME_set_string_X509(X509_getm_notAfter(x.get()), "99991231235959Z")
-        && X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, reinterpret_cast<const unsigned char *>("Shelf"), -1, -1, 0)
-        && X509_set_issuer_name(x.get(), name) && X509_set_pubkey(x.get(), pkey.get()) && X509_sign(x.get(), pkey.get(), EVP_sha256())
+        && X509_NAME_add_entry_by_txt(name.get(), "CN", MBSTRING_ASC, reinterpret_cast<const unsigned char *>("Shelf"), -1, -1, 0)
+        && X509_set_subject_name(x.get(), name.get()) && X509_set_issuer_name(x.get(), name.get()) && X509_set_pubkey(x.get(), pkey.get()) && X509_sign(x.get(), pkey.get(), EVP_sha256())
         && PEM_write_bio_PrivateKey(kb.get(), pkey.get(), nullptr, nullptr, 0, nullptr, nullptr) && PEM_write_bio_X509(cb.get(), x.get());
     if (!ok)
         return false;

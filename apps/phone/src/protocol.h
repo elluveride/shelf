@@ -13,10 +13,12 @@ namespace phone
 
 struct Limits {
     int version, port, frameNew, frame, depth, perSecond, burst, strangers, seconds, pairSeconds, pairTries;
+    int fileChunk, fileWindow, fileOffers, fileAskSeconds, fileKeepSeconds;
+    int videoChunk, videoPicture, videoBehind, videoPerSecond;
 };
 const Limits &limits();
 
-enum FrameKind : quint8 { JsonFrame = 1, VideoFrame = 2 };
+enum FrameKind : quint8 { JsonFrame = 1, VideoFrame = 2, FileFrame = 3 };
 QByteArray frame(const QByteArray &payload, quint8 kind = JsonFrame);
 struct Taken {
     enum { Nothing, Frame, Broken } what = Nothing;   // Broken: hang up, what follows can't be trusted
@@ -24,6 +26,22 @@ struct Taken {
     QByteArray payload;
 };
 Taken takeFrame(QByteArray &buffer, int limit);   // the first whole frame, removed from the buffer
+
+// What stands in front of the data in a frame of a file or a picture
+struct FileHead {
+    quint32 offer = 0;
+    quint16 file = 0;
+    quint64 at = 0;
+};
+struct VideoHead {
+    enum Flag : quint8 { Key = 1, Config = 2, Last = 4 };
+    quint32 video = 0, picture = 0;
+    quint8 flags = 0;
+    quint32 ms = 0;
+};
+std::optional<FileHead> takeFileHead(const QByteArray &payload, QByteArrayView &data);
+std::optional<VideoHead> takeVideoHead(const QByteArray &payload, QByteArrayView &data);
+QByteArray fileFrame(const FileHead &head, QByteArrayView data);
 
 enum class Side { Phone, Pc };   // who says it
 struct Checked {
@@ -53,6 +71,8 @@ QString linkText(const Link &link);
 std::optional<Link> readLink(const QString &text);
 
 int smsParts(const QString &text);   // as how many texts it is sent (and charged)
+bool goodPage(const QString &url);   // a web address that may be offered to open: http or https, no login in it, plain ASCII
+QString safeName(const QString &name);   // what a file of the phone's may be called here: one name, not hidden, not too long
 QString oneLine(const QString &text);   // a name or title of the phone's: no line breaks, control or direction characters
 
 } // namespace phone

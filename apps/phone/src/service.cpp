@@ -8,11 +8,17 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QStandardPaths>
+#include <QUrl>
 
 using namespace Qt::StringLiterals;
 
 static constexpr int kAnswerMs = 20000, kAwayMs = 60000, kWaiting = 32;
-static constexpr const char *kPhone = "org.shelf.PhoneApp", *kMessages = "org.shelf.Messages";
+static constexpr const char *kPhone = "org.shelf.PhoneApp", *kMessages = "org.shelf.Messages", *kShell = "org.shelf.Shell", *kFinder = "org.shelf.Finder";
+
+static QString runtime(const QString &name)
+{
+    return QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + u'/' + name;
+}
 
 static QString json(const QJsonObject &o)
 {
@@ -21,12 +27,12 @@ static QString json(const QJsonObject &o)
 
 QStringList PhoneService::features()
 {
-    return {u"notifications"_s, u"messages"_s};
+    return {u"notifications"_s, u"messages"_s, u"files"_s, u"clipboard"_s, u"pages"_s, u"media"_s, u"calls"_s};
 }
 
 PhoneService::PhoneService(QObject *parent)
     : QObject(parent), m_link(&m_identity, this),
-      m_notes(QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + u"/shelf-phone"_s, this),
+      m_notes(runtime(u"shelf-phone"_s), this), m_files(&m_link, &m_notes, {}, this), m_player(runtime(u"shelf-phone-art"_s), this),
       m_settings(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + u"/shelf/phone.conf"_s, QSettings::IniFormat)
 {
     m_time.start();
@@ -39,19 +45,38 @@ PhoneService::PhoneService(QObject *parent)
 
     connect(&m_link, &PhoneLink::changed, this, [this] { Q_EMIT Changed(); Q_EMIT PairingChanged(); });
     connect(&m_link, &PhoneLink::heard, this, &PhoneService::heard);
+    connect(&m_link, &PhoneLink::data, this, [this](quint8 kind, const QByteArray &payload) {
+        if (kind != phone::FileFrame || !m_files.data(payload))
+            m_link.refuse();
+    });
     connect(&m_link, &PhoneLink::arrived, this, [this] {
         m_away.stop();
-        m_notes.setPhone(m_identity.phoneName());
+        const QString name = m_identity.phoneName();
+        m_notes.setPhone(name);
+        m_files.setPhone(name);
+        m_player.setPhone(name);
+        sayCan();
+        m_files.arrived();
     });
     connect(&m_link, &PhoneLink::paired, this, [this] {
-        m_notes.setPhone(m_identity.phoneName());
         m_notes.tell(u"paired"_s, tr("Phone Connected"), tr("“%1” can now reach this computer.").arg(m_identity.phoneName()), {}, u"phone"_s);
     });
     connect(&m_link, &PhoneLink::left, this, [this] {
         expire(true);
         m_can.clear();
         m_battery = -1;
+        m_ringing = false;
+        m_files.left();
+        m_player.clear();
+        m_notes.withdraw(u"call"_s);
         m_away.start();
+    });
+    connect(&m_files, &Files::changed, this, &PhoneService::TransfersChanged);
+    connect(&m_player, &PhonePlayer::wanted, this, [this](const QJsonObject &f) { m_link.say(u"media.do"_s, f); });
+    connect(&m_notes, &Notes::chosen, this, [this](const QString &tag, const QString &action) {
+        static const QStringList does = {u"silence"_s, u"decline"_s, u"answer"_s};
+        if (tag == u"call" && does.contains(action) && !m_call.isEmpty())
+            m_link.say(u"call.do"_s, {{u"re"_s, ++m_re}, {u"id"_s, m_call}, {u"what"_s, action}});
     });
     connect(&m_link, &PhoneLink::unpaired, this, [this](bool saved) {
         forget();
@@ -113,8 +138,9 @@ QString PhoneService::State()
     if (m_battery >= 0) {
         o[u"battery"_s] = m_battery;
         o[u"charging"_s] = m_charging;
-        o[u"android"_s] = m_android;
+        o[u"system"_s] = m_release;
     }
+    o[u"ringing"_s] = m_ringing;
     return json(o);
 }
 
@@ -161,6 +187,13 @@ void PhoneService::SetFeature(const QString &feature, bool on)
     m_settings.sync();
     if (feature == u"notifications" && !on)
         m_notes.clear();
+    if (feature == u"media" && !on)
+        m_player.clear();
+    if (feature == u"files" && !on)
+        m_files.clear();
+    if (feature == u"clipboard" && !on)
+        m_clip.clear();
+    sayCan();
     Q_EMIT Changed();
 }
 
@@ -169,6 +202,7 @@ void PhoneService::Quit()
     if (!only({kPhone}))
         return;
     m_link.stopPairing();
+    m_files.clear();
     m_link.hangUp(u"off"_s);
     m_notes.clear();
     QTimer::singleShot(300, qApp, &QCoreApplication::quit);   // the last word goes out first
@@ -252,13 +286,112 @@ QString PhoneService::SendText(const QString &id, const QString &to, const QStri
     return ask(u"sms.send"_s, {{u"id"_s, id}, {u"to"_s, to}, {u"text"_s, text}}, u"done"_s);
 }
 
+// ---------------------------------------------------------------- files, clipboard, pages, ringing
+void PhoneService::SendFiles(const QStringList &paths)
+{
+    if (!only({kPhone, kFinder}))
+        return;
+    const QString why = !on(u"files"_s) || !can(u"files"_s) ? u"off"_s : m_files.send(paths);
+    if (!why.isEmpty())
+        fail(why);
+}
+
+QString PhoneService::Transfers()
+{
+    return only({kPhone}) ? json({{u"list"_s, m_files.list()}}) : QString();
+}
+
+void PhoneService::AnswerFiles(uint id, bool yes)
+{
+    if (only({kPhone}))
+        m_files.answer(id, yes);
+}
+
+void PhoneService::StopFiles(uint id)
+{
+    if (only({kPhone}))
+        m_files.stop(id);
+}
+
+void PhoneService::Scan()
+{
+    if (!only({kPhone, kFinder}))
+        return;
+    if (!on(u"files"_s) || !can(u"scan"_s)) {
+        fail(u"off"_s);
+        return;
+    }
+    m_files.expectScan();
+    ask(u"scan.start"_s, {}, u"done"_s);
+}
+
+void PhoneService::Copied(const QString &text)
+{
+    if (!only({kShell}) || !on(u"clipboard"_s) || !can(u"clipboard"_s) || text.isEmpty() || text.size() > 65536 || text == m_lastClip)
+        return;   // the last: it came from there
+    m_lastClip = text;
+    m_link.say(u"clip"_s, {{u"text"_s, text}});
+}
+
+QString PhoneService::TakeClip()
+{
+    return only({kShell}) ? std::exchange(m_clip, QString()) : QString();
+}
+
+void PhoneService::SendPage(const QString &url, const QString &title)
+{
+    if (!only({kPhone}))
+        return;
+    if (!on(u"pages"_s) || !can(u"pages"_s) || !phone::goodPage(url) || !m_link.say(u"page"_s, {{u"url"_s, url}, {u"title"_s, title.left(256)}}))
+        fail(u"failed"_s);
+}
+
+void PhoneService::Ring(bool on)
+{
+    if (!only({kPhone, kShell}))
+        return;
+    if (!can(u"ring"_s) || !m_link.say(u"ring"_s, {{u"on"_s, on}}))
+        fail(u"gone"_s);
+}
+
+void PhoneService::sayCan()
+{
+    QJsonArray can;
+    for (const QString &f : features())
+        if (f != u"notifications" && f != u"messages" && on(f))
+            can.append(f);
+    if (on(u"files"_s))
+        can.append(u"scan"_s);
+    m_link.say(u"state"_s, {{u"can"_s, can}});
+}
+
+void PhoneService::call(const QJsonObject &f)
+{
+    const QString id = f[u"id"].toString(), name = phone::oneLine(f[u"name"].toString()), number = phone::oneLine(f[u"number"].toString());
+    if (f[u"state"] != u"ringing"_s) {
+        if (id == m_call) {
+            m_call.clear();
+            m_notes.withdraw(u"call"_s);
+        }
+        return;
+    }
+    m_call = id;
+    QStringList actions;
+    const QJsonArray can = f[u"can"].toArray();
+    for (const auto &[what, label] : {std::pair(u"answer"_s, tr("Answer")), std::pair(u"decline"_s, tr("Decline")), std::pair(u"silence"_s, tr("Silence"))})
+        if (can.contains(what))
+            actions << what << label;
+    m_notes.tell(u"call"_s, !name.isEmpty() ? name : !number.isEmpty() ? number : tr("Unknown Caller"), name.isEmpty() || number.isEmpty() ? tr("Incoming call on your phone") : tr("Incoming call, %1").arg(number),
+                 actions, {}, true);
+}
+
 // ---------------------------------------------------------------- what the phone says (checked against protocol.json)
 void PhoneService::heard(const QString &name, const QJsonObject &f)
 {
     if (name == u"state") {
         m_battery = f[u"battery"].toInt();
         m_charging = f[u"charging"].toBool();
-        m_android = f[u"android"].toInt();
+        m_release = (f[u"system"] == u"ios"_s ? u"iOS "_s : u"Android "_s) + phone::oneLine(f[u"release"].toString());
         m_can.clear();
         for (const QJsonValue v : f[u"can"].toArray())
             m_can << v.toString();
@@ -273,6 +406,36 @@ void PhoneService::heard(const QString &name, const QJsonObject &f)
     } else if (name == u"sms.new") {
         if (on(u"messages"_s))
             Q_EMIT TextsChanged(f[u"thread"].toString());
+    } else if (name.startsWith(u"file.")) {
+        if (!on(u"files"_s) && name == u"file.offer")
+            m_link.say(u"file.stop"_s, {{u"id"_s, f[u"id"]}, {u"why"_s, u"declined"_s}});
+        else if (!m_files.hear(name, f))
+            m_link.refuse();
+    } else if (name == u"clip") {
+        if (on(u"clipboard"_s) && !f[u"text"].toString().isEmpty()) {
+            m_clip = m_lastClip = f[u"text"].toString();
+            Q_EMIT ClipArrived();
+        }
+    } else if (name == u"page") {
+        const QString url = f[u"url"].toString(), title = phone::oneLine(f[u"title"].toString());
+        if (on(u"pages"_s) && phone::goodPage(url)) {
+            const QString host = QUrl(url).host();
+            m_notes.tell(u"page"_s, title.isEmpty() ? tr("A page from “%1”").arg(m_identity.phoneName()) : title, tr("Open %1").arg(host), {u"default"_s, tr("Open")}, u"page:"_s + url);
+        }
+    } else if (name == u"media") {
+        if (on(u"media"_s))
+            m_player.media(f);
+    } else if (name == u"media.art") {
+        if (on(u"media"_s))
+            m_player.art(f[u"id"].toString(), f[u"png"].toString());
+    } else if (name == u"media.gone") {
+        m_player.gone(f[u"id"].toString());
+    } else if (name == u"call") {
+        if (on(u"calls"_s))
+            call(f);
+    } else if (name == u"ringing") {
+        m_ringing = f[u"on"].toBool();
+        Q_EMIT Changed();
     } else if (f.contains(u"re")) {
         answered(f, name);
     }
@@ -282,7 +445,12 @@ void PhoneService::forget()
 {
     expire(true);
     m_away.stop();
+    m_files.clear();
+    m_player.clear();
     m_notes.clear();
+    m_call.clear();
+    m_clip.clear();
+    m_lastClip.clear();
     m_can.clear();
     m_battery = -1;
     Q_EMIT Changed();

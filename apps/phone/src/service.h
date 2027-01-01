@@ -7,7 +7,9 @@
 #include <QSettings>
 
 #include "identity.h"
+#include "files.h"
 #include "link.h"
+#include "mpris.h"
 #include "notes.h"
 
 // org.shelf.Phone1 on /Phone: the phone for the apps Phone and Messages, the shell and Finder. What holds something of the phone's or makes
@@ -23,7 +25,7 @@ public:
     static QStringList features();
 
 public Q_SLOTS:
-    Q_SCRIPTABLE QString State();     // {paired, connected, name, battery, charging, android, can, on, trouble, listening, pairing}
+    Q_SCRIPTABLE QString State();     // {paired, connected, name, battery, charging, system, can, on, trouble, listening, pairing}
     Q_SCRIPTABLE QString Pairing();   // {seconds, link, code, candidate, accepted}
     Q_SCRIPTABLE void StartPairing();
     Q_SCRIPTABLE void StopPairing();
@@ -34,11 +36,22 @@ public Q_SLOTS:
     Q_SCRIPTABLE QString Threads(int count);
     Q_SCRIPTABLE QString Messages(const QString &thread, qlonglong before, int count);
     Q_SCRIPTABLE QString SendText(const QString &id, const QString &to, const QString &text);
+    Q_SCRIPTABLE void SendFiles(const QStringList &paths);
+    Q_SCRIPTABLE QString Transfers();
+    Q_SCRIPTABLE void AnswerFiles(uint id, bool yes);
+    Q_SCRIPTABLE void StopFiles(uint id);
+    Q_SCRIPTABLE void Scan();                        // the phone scans a paper; it arrives as a file
+    Q_SCRIPTABLE void Copied(const QString &text);   // the shell: this was copied here, and it is no password
+    Q_SCRIPTABLE QString TakeClip();                 // the shell, after ClipArrived
+    Q_SCRIPTABLE void SendPage(const QString &url, const QString &title);
+    Q_SCRIPTABLE void Ring(bool on);
 
 Q_SIGNALS:
     Q_SCRIPTABLE void Changed();
     Q_SCRIPTABLE void PairingChanged();
     Q_SCRIPTABLE void TextsChanged(const QString &thread);   // "" = anything may have
+    Q_SCRIPTABLE void TransfersChanged();
+    Q_SCRIPTABLE void ClipArrived();
 
 private:
     struct Waiting { QDBusMessage call; QString answer, key; qint64 until = 0; };
@@ -52,16 +65,22 @@ private:
     void expire(bool all);
     void heard(const QString &name, const QJsonObject &fields);
     void forget();
+    void sayCan();
+    void call(const QJsonObject &fields);
 
     Identity m_identity;
     PhoneLink m_link;
     Notes m_notes;
+    Files m_files;
+    PhonePlayer m_player;
     QSettings m_settings;
     QHash<int, Waiting> m_waiting;
     QTimer m_expiry, m_away;
     QElapsedTimer m_time;
     int m_re = 0;
     QStringList m_can;
-    int m_battery = -1, m_android = 0;
-    bool m_charging = false;
+    int m_battery = -1;
+    QString m_release;
+    bool m_charging = false, m_ringing = false;
+    QString m_clip, m_lastClip, m_call;
 };

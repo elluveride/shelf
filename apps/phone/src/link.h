@@ -26,6 +26,11 @@ public:
     bool connected() const { return m_phone; }
     bool say(const QString &name, QJsonObject fields = {});   // to the phone; false without one, or when it doesn't read
 
+    // Frames of a file: only while little is waiting, so that a text never stands behind a film. drained() says when to go on
+    bool roomForData() const;
+    void sendData(const QByteArray &frame);
+    void refuse();                    // the phone said something that can't be: hang up
+
     // Pairing: open for two minutes. With a phone already paired the link only tells it the new address.
     void startPairing();
     void stopPairing();
@@ -49,6 +54,8 @@ Q_SIGNALS:
     void arrived();                   // the phone is there
     void left();
     void heard(const QString &name, const QJsonObject &fields);
+    void data(quint8 kind, const QByteArray &payload);   // a frame of a file or a picture, its head unchecked
+    void drained();
 
 private:
     struct Peer;
