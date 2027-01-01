@@ -33,6 +33,7 @@
 #include "areawatch.h"
 #include "csdshadow.h"
 #include "hovertext.h"
+#include "spaces.h"
 #include "hungwatch.h"
 #include "resizekeys.h"
 
@@ -500,7 +501,7 @@ void ShelfGlassEffect::setQuality(Quality q)
 
 // Wallpaper Engine's player (shell/backend/livewallpaper.h) lies below the see-through desktop and moves with it
 static constexpr QStringView kLivePlayer = u"linux-wallpaperengine";
-static bool isWallpaper(const QString &scope) { return scope == u"shelf-desktop" || scope == kLivePlayer; }
+static bool isWallpaper(const QString &scope) { return scope == u"shelf-desktop" || scope == kLivePlayer || scope.startsWith(Spaces::kScope); }
 
 QString ShelfGlassEffect::shelfScope(const EffectWindow *w) const
 {
@@ -720,6 +721,7 @@ void ShelfGlassEffect::tellStretch(EffectWindow *w)
 
 void ShelfGlassEffect::slotWindowAdded(EffectWindow *w)
 {
+    Spaces::place(w->window(), shelfScope(w));
     tellStretch(w);
     if (SurfaceInterface *surf = w->surface()) {
         m_blurChangedConnections[w] = connect(surf, &SurfaceInterface::blurChanged, this, [this, w]() {
@@ -1153,6 +1155,7 @@ GlassDBus::GlassDBus(ShelfGlassEffect *effect)
     , m_areas(new AreaWatch(this, this))
     , m_hung(new HungWatch(this))
     , m_hover(new HoverText(this, this))
+    , m_spaces(new KWin::Spaces(this, this))
     , m_resize(new ResizeKeys(this))
 {
     connect(m_reveal, &DesktopReveal::revealedChanged, this, &GlassDBus::DesktopRevealedChanged);
@@ -1238,6 +1241,8 @@ void GlassDBus::WatchHung(bool on)
     }
     m_hung->watchAll(on);
 }
+
+QStringList GlassDBus::spacesShown() const { return KWin::Spaces::shown(); }
 
 void GlassDBus::SetHoverText(bool on)
 {

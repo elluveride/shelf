@@ -382,6 +382,31 @@ void ShellSettings::setWallpaper(const QString &name)
         put(QStringLiteral("Desktop/wallpaper"), name);
 }
 
+bool ShellSettings::wallpaperOnAllSpaces() const { return m_s.value(QStringLiteral("Desktop/wallpaperOnAllSpaces"), true).toBool(); }
+void ShellSettings::setWallpaperOnAllSpaces(bool on) { put(QStringLiteral("Desktop/wallpaperOnAllSpaces"), on); }
+QVariantMap ShellSettings::spaceWallpapers() const
+{
+    QVariantMap out;
+    const QStringList list = m_s.value(QStringLiteral("Desktop/spaceWallpapers")).toStringList();   // "<id>=<name>"
+    for (const QString &e : list)
+        if (const qsizetype at = e.indexOf(u'='); at > 0)
+            out.insert(e.left(at), e.mid(at + 1));
+    return out;
+}
+void ShellSettings::setSpaceWallpaper(const QString &space, const QString &name)
+{
+    QVariantMap all = spaceWallpapers();
+    if (space.isEmpty() || space.contains(u'=') || all.value(space).toString() == name)
+        return;
+    if (name.isEmpty())
+        all.remove(space);
+    else
+        all.insert(space, name);
+    QStringList list;
+    for (auto it = all.cbegin(); it != all.cend(); ++it)
+        list << it.key() + u'=' + it.value().toString();
+    put(QStringLiteral("Desktop/spaceWallpapers"), list);
+}
 QString ShellSettings::wallpaperVariant() const
 {
     const QString v = m_s.value(QStringLiteral("Desktop/wallpaperVariant"), QStringLiteral("auto")).toString();

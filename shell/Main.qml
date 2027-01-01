@@ -80,13 +80,40 @@ QtObject {
     // System Settings > Wallpaper: the chosen set; dynamic sets show their light/dark frame per the appearance
     readonly property url wallpaper: (LiveWallpaper.stillRevision, AssetPaths.wallpaper(ShellSettings.wallpaper,
         ShellSettings.wallpaperVariant === "auto" ? Tokens.dark : ShellSettings.wallpaperVariant === "dark"))
+    // Wallpaper > Show on all Spaces off: a picture per Space (SpacePicture), its own or else the common one
+    property Binding watchSpaces: Binding { target: Spaces; property: "watching"; value: !ShellSettings.wallpaperOnAllSpaces }
+    readonly property bool ownPictures: !ShellSettings.wallpaperOnAllSpaces && Spaces.ids.length > 0
+    function pictureOf(space) {
+        const own = ShellSettings.spaceWallpapers[space]
+        return own ? AssetPaths.wallpaper(own, ShellSettings.wallpaperVariant === "auto" ? Tokens.dark : ShellSettings.wallpaperVariant === "dark") : wallpaper
+    }
+    function wallpaperOn(screenName) { return ownPictures ? pictureOf(Spaces.shown[screenName] || Spaces.current) : wallpaper }
+    readonly property var spacePictures: { const o = {}; if (ownPictures) for (const id of Spaces.ids) o[id] = pictureOf(id); return o }
+    onSpacePicturesChanged: ShellState.publishSpaces(spacePictures)
+    onOwnPicturesChanged: { desktops.active = false; desktops.active = true }   // see-through or not, like liveShowing
+    property Instantiator spaceScreens: Instantiator {
+        active: shell.ownPictures
+        model: ScreenModel
+        delegate: Instantiator {
+            id: onScreen
+            required property string screenName
+            model: Spaces
+            delegate: SpacePicture {
+                required property string spaceId
+                space: spaceId
+                screen: shell.screenNamed(onScreen.screenName)
+                wallpaper: shell.pictureOf(spaceId)
+            }
+        }
+    }
     // Wallpaper Engine
-    readonly property var live: [ShellState.demo ? "" : ShellSettings.wallpaper, Qt.application.screens.map(s => s.name), ShellSettings.engineFps, ShellSettings.engineSound, ShellSettings.engineReacts]
+    readonly property var live: [ShellState.demo || !ShellSettings.wallpaperOnAllSpaces ? "" : ShellSettings.wallpaper, Qt.application.screens.map(s => s.name), ShellSettings.engineFps, ShellSettings.engineSound, ShellSettings.engineReacts]
     onLiveChanged: playLive()
     function playLive() { LiveWallpaper.play(live[0], live[1], live[2], live[3], live[4]) }
     readonly property bool liveShowing: LiveWallpaper.showing
     onLiveShowingChanged: { desktops.active = false; desktops.active = true }
-    onWallpaperChanged: ShellState.publishWallpaper(wallpaper)
+    readonly property url mainWallpaper: wallpaperOn(MainScreen.name)   // the lock screen's too
+    onMainWallpaperChanged: ShellState.publishWallpaper(mainWallpaper)
     // The screen saver's pictures (Settings > Wallpaper > Screen Saver); none = whatever the desktop shows
     function saverPicture(night) {
         const v = ShellSettings.screenSaverVariant, name = ShellSettings.screenSaverWallpaper || ShellSettings.wallpaper
@@ -102,7 +129,7 @@ QtObject {
     readonly property bool barStays: ["desktop", "never"].includes(ShellSettings.menuBarAutohide)   // over full-screen windows
     onBarStaysChanged: GlassLink.setBarStays(barStays)
     property Binding barAway: Binding { target: LayerShell; property: "barAway"; value: GlassLink.barHides }
-    Component.onCompleted: { playLive(); GlassLink.setDark(dark); GlassLink.setBarHides(barHides); GlassLink.setBarStays(barStays); ShellState.publishWallpaper(wallpaper); ShellState.publishSaver(saver[0], saver[1], saver[2]); if (ShellState.demo) SystemStatus.applyDemo() }
+    Component.onCompleted: { playLive(); GlassLink.setDark(dark); GlassLink.setBarHides(barHides); GlassLink.setBarStays(barStays); ShellState.publishWallpaper(mainWallpaper); ShellState.publishSpaces(spacePictures); ShellState.publishSaver(saver[0], saver[1], saver[2]); if (ShellState.demo) SystemStatus.applyDemo() }
 
     // macOS "Main display" = KDE output priority 1 (MainScreen, libkscreen). Popups live there; Qt's first screen is
     // only the order outputs appeared in.
@@ -146,7 +173,7 @@ QtObject {
     }
     property Instantiator desktops: Instantiator {
         model: ScreenModel
-        delegate: Desktop { required property string screenName; screen: shell.screenNamed(screenName); wallpaper: shell.wallpaper; clear: shell.liveShowing }
+        delegate: Desktop { required property string screenName; screen: shell.screenNamed(screenName); wallpaper: shell.wallpaperOn(screenName); clear: shell.liveShowing || shell.ownPictures }
     }
     // Over a full-screen app nothing of the desktop shows. KWin keeps it above the bar and the Dock only while it is the
     // active window, so with a menu, Control Center or Spotlight open they would pop up over it: blank them until the
@@ -164,7 +191,7 @@ QtObject {
             id: menuBar
             required property string screenName
             required property int index
-            screen: shell.screenNamed(screenName); wallpaper: shell.wallpaper
+            screen: shell.screenNamed(screenName); wallpaper: shell.wallpaperOn(screenName)
             readonly property var over: shell.fullScreenBars.count > index ? shell.fullScreenBars.objectAt(index) : null
             answersKeys: !(over && over.shown)
             overFullScreen: GlassLink.barStays.includes(screenName)
@@ -176,7 +203,7 @@ QtObject {
     // the bar that slides over a full-screen app at the top edge
     property Instantiator fullScreenBars: Instantiator {
         model: ScreenModel
-        delegate: FullScreenBar { screen: shell.screenNamed(screenName); wallpaper: shell.wallpaper }
+        delegate: FullScreenBar { screen: shell.screenNamed(screenName); wallpaper: shell.wallpaperOn(screenName) }
     }
     // the green button's menu: Move & Resize, Fill & Arrange, Full Screen
     property TileMenu tileMenu: TileMenu { screenFor: (name) => shell.screenNamed(name) }
@@ -218,7 +245,7 @@ QtObject {
     property Spotlight spotlight: Spotlight { screen: shell.popupScreen; dock: shell.dockOn(shell.popupScreen.name) }
     property ControlCenter controlCenter: ControlCenter { screen: shell.popupScreen }
     property Banners banners: Banners { screen: shell.mainScreen }
-    property NotificationCenter notificationCenter: NotificationCenter { screen: shell.popupScreen; wallpaper: shell.wallpaper }
+    property NotificationCenter notificationCenter: NotificationCenter { screen: shell.popupScreen; wallpaper: shell.wallpaperOn(shell.popupScreen ? shell.popupScreen.name : "") }
     property OnDemand widgetGallery: OnDemand { wanted: WidgetsModel.editing; WidgetGallery { screen: shell.mainScreen } }
     property OnDemand widgetEditor: OnDemand { id: weditorHost; wanted: WidgetsModel.configuring >= 0; WidgetEditor { live: weditorHost.live; screen: shell.mainScreen } }
     property OnDemand hoverText: OnDemand { id: hoverHost; wanted: HoverText.text !== ""; HoverTextPanel { live: hoverHost.live; screen: shell.screenNamed(HoverText.screen) || shell.mainScreen } }

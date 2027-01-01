@@ -35,6 +35,7 @@ class DesktopReveal;
 class TileMenu;
 class AreaWatch;
 class FullScreenBar;
+class Spaces;
 class HoverText;
 class HungWatch;
 class ResizeKeys;
@@ -98,11 +99,13 @@ class GlassDBus : public QObject, protected QDBusContext
     Q_PROPERTY(bool DesktopRevealed READ desktopRevealed)
     Q_PROPERTY(QStringList FullScreen MEMBER m_fullScreen)   // see FullScreenScreens
     Q_PROPERTY(QStringList BarStays MEMBER m_barStays)       // see BarStaysScreens
+    Q_PROPERTY(QStringList Spaces READ spacesShown)          // see SpacesShown
     Q_PROPERTY(QStringList HungWindows READ hungWindows)     // apps that don't answer (hungwatch.h)
 
 public:
     explicit GlassDBus(ShelfGlassEffect *effect);
     bool desktopRevealed() const;
+    QStringList spacesShown() const;
     QStringList hungWindows() const;
     int quality() const { return m_quality; }
     void setQuality(int q)
@@ -190,6 +193,8 @@ Q_SIGNALS:
     // Command is held: the window under the pointer, the pointer in it (x, y), its size, the screen and the pointer on that
     void HoverTextAt(int pid, const QString &caption, double x, double y, double width, double height, const QString &screen, double screenX, double screenY);
     void HoverTextGone();
+    // which Space each display shows now, "<display>=<id>" (spaces.h)
+    void SpacesShown(const QStringList &shown);
 
 private:
     friend class ShelfGlassEffect;
@@ -208,6 +213,7 @@ private:
     AreaWatch *m_areas;
     HungWatch *m_hung;
     HoverText *m_hover;
+    KWin::Spaces *m_spaces;
     ResizeKeys *m_resize;
     int m_quality = 2;
 };

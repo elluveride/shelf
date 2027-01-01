@@ -177,7 +177,7 @@ public:
             w->setProperty("_shelfScreenPinned", true);
             m_windows.append(w);
             w->installEventFilter(this);
-            w->setProperty("_shelfPerScreen", scope.startsWith(u"shelf-menubar") || scope == u"shelf-dock" || scope == u"shelf-desktop");
+            w->setProperty("_shelfPerScreen", scope.startsWith(u"shelf-menubar") || scope == u"shelf-dock" || scope == u"shelf-desktop" || scope.startsWith(u"shelf-space:"));
             connect(w, &QWindow::screenChanged, lw, [w, pin](QScreen *s) {
                 if (!w->isVisible())
                     pin(s);

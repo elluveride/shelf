@@ -103,8 +103,8 @@ FocusScope {
     // frame of an open already has it; loading it per open showed a dark grey background for ~2 frames.
     WallpaperImage {
         anchors.fill: parent
-        ready: mc.wallpaperReady
-        fresh: mc.wallpaper
+        ready: mc.wallpaperReadyFor(view.desk)
+        fresh: mc.wallpaperFor(view.desk)
         sourceSize: Qt.size(width, height)
     }
     // Golden Gate doesn't dim the wallpaper (ref 08)
@@ -142,7 +142,7 @@ FocusScope {
                 topLayer = window.layer === 3
                 if (window.output !== view.output) return
                 const g = view.output.geometry
-                if (window.layer <= 1 && window.height >= g.height   /* 1: over a live wallpaper */) part = "desktop"
+                if (window.layer <= 1 && window.desktops.length === 0 /* not one Space's wallpaper */ && window.height >= g.height   /* 1: over a live wallpaper */) part = "desktop"
                 else if (topLayer && window.height < g.height / 4 && window.width >= g.width && Math.abs(window.y - g.y) < 2) part = "bar"
             }
             // this display's own: with every display's, two displays drew two Docks on top of each other, in each frame

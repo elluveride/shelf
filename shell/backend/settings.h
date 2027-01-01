@@ -67,6 +67,9 @@ class ShellSettings : public QObject
     // set to show: "auto" (follow the appearance), "light" or "dark"
     Q_PROPERTY(QString wallpaper READ wallpaper WRITE setWallpaper NOTIFY changed)
     Q_PROPERTY(QString wallpaperVariant READ wallpaperVariant WRITE setWallpaperVariant NOTIFY changed)
+    // Show on all Spaces. Off: each Space keeps its own (spaceWallpapers: KWin's id of the Space -> set name); one without has `wallpaper`
+    Q_PROPERTY(bool wallpaperOnAllSpaces READ wallpaperOnAllSpaces WRITE setWallpaperOnAllSpaces NOTIFY changed)
+    Q_PROPERTY(QVariantMap spaceWallpapers READ spaceWallpapers NOTIFY changed)
     // How a Wallpaper Engine wallpaper plays (livewallpaper.h): frames per second, its own sound, moving to what plays
     Q_PROPERTY(int engineFps READ engineFps WRITE setEngineFps NOTIFY changed)
     Q_PROPERTY(bool engineSound READ engineSound WRITE setEngineSound NOTIFY changed)
@@ -248,6 +251,10 @@ public:
     void setGlassOpacity(qreal v);
     QString wallpaper() const;
     void setWallpaper(const QString &name);
+    bool wallpaperOnAllSpaces() const;
+    void setWallpaperOnAllSpaces(bool on);
+    QVariantMap spaceWallpapers() const;
+    Q_INVOKABLE void setSpaceWallpaper(const QString &space, const QString &name);   // "" = like the others
     QString wallpaperVariant() const;
     void setWallpaperVariant(const QString &v);
     int engineFps() const;

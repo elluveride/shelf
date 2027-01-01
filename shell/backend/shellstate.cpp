@@ -26,6 +26,7 @@
 #include <unistd.h>
 
 #include <QAction>
+#include <QSaveFile>
 #include <QElapsedTimer>
 #include <QThreadPool>
 #include <QTimer>
@@ -1069,6 +1070,23 @@ void ShellState::publishWallpaper(const QUrl &url)
         return;
     QFile::remove(link);   // our own symlink in our own cache dir
     QFile::link(target, link);
+}
+
+void ShellState::publishSpaces(const QVariantMap &pictures)
+{
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + QStringLiteral("/shelf"), file = dir + QStringLiteral("/spaces.ini");
+    if (pictures.isEmpty()) {
+        QFile::remove(file);
+        return;
+    }
+    QDir().mkpath(dir);
+    QSaveFile f(file);
+    if (!f.open(QIODevice::WriteOnly))
+        return;
+    f.write("[Spaces]\n");
+    for (auto it = pictures.cbegin(); it != pictures.cend(); ++it)   // an encoded address: no quotes or backslashes in it
+        f.write(it.key().toLatin1() + "=\"" + it.value().toUrl().toEncoded() + "\"\n");
+    f.commit();
 }
 
 void ShellState::publishSaver(const QUrl &light, const QUrl &dark, const QString &mainDisplay)

@@ -7,7 +7,7 @@ find_package(KDecoration3 REQUIRED)
 find_package(KF6 REQUIRED COMPONENTS Config CoreAddons)
 find_package(KScreenLocker REQUIRED)   # comes with kwin; saverfade.cpp asks it for the grace time
 
-add_library(shelf-glass MODULE main.cpp glass.cpp desktopreveal.cpp devinput.cpp hotcorners.cpp shellgestures.cpp sourcezoom.cpp fullscreenbar.cpp fullscreenroom.cpp tilemenu.cpp areawatch.cpp csdshadow.cpp hungwatch.cpp hovertext.cpp textfield.cpp resizekeys.cpp unlockanimation.cpp saverfade.cpp glass.qrc)
+add_library(shelf-glass MODULE main.cpp glass.cpp desktopreveal.cpp devinput.cpp hotcorners.cpp shellgestures.cpp sourcezoom.cpp fullscreenbar.cpp fullscreenroom.cpp tilemenu.cpp areawatch.cpp csdshadow.cpp hungwatch.cpp hovertext.cpp spaces.cpp textfield.cpp resizekeys.cpp unlockanimation.cpp saverfade.cpp glass.qrc)
 add_dependencies(shelf-glass shelf_tokens)
 target_include_directories(shelf-glass PRIVATE ${SHELF_GEN_DIR}/cpp)
 target_link_libraries(shelf-glass PRIVATE KWin::kwin KDecoration3::KDecoration KF6::ConfigCore Qt6::DBus PW::KScreenLocker xcb)

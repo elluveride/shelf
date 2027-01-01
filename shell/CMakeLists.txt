@@ -67,7 +67,7 @@ qt_add_qml_module(shelf-shell
         backend/wallpaperprovider.h backend/wallpaperprovider.cpp
         backend/livewallpaper.h backend/livewallpaper.cpp
         backend/displaywake.h backend/displaywake.cpp backend/displaylink.h backend/displaylink.cpp
-        backend/speech.h backend/speech.cpp backend/hovertext.h backend/hovertext.cpp
+        backend/speech.h backend/speech.cpp backend/hovertext.h backend/hovertext.cpp backend/spaces.h backend/spaces.cpp
         backend/minuteclock.h backend/minuteclock.cpp
         backend/nightlight.h backend/nightlight.cpp backend/screenshare.h backend/screenshare.cpp backend/nightuntil.h
         backend/wakewatch.h backend/sleepreport.h
@@ -107,7 +107,7 @@ qt_add_qml_module(shelf-shell
         screenshot/RegionSelector.qml screenshot/Thumbnail.qml
         session/SessionDialog.qml session/ShellAlert.qml session/ForceQuit.qml
         about/AboutPanel.qml
-        accessibility/HoverTextPanel.qml
+        accessibility/HoverTextPanel.qml desktop/SpacePicture.qml
         music/MusicApp.qml music/MiniPlayer.qml
 )
 # --demo Weather data (a recorded Open-Meteo response; WeatherService::useDemoData)

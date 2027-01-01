@@ -68,6 +68,7 @@ qt_add_qml_module(shelf-settings
         ${CMAKE_SOURCE_DIR}/shell/backend/bluetooth.h ${CMAKE_SOURCE_DIR}/shell/backend/bluetooth.cpp
         ${CMAKE_SOURCE_DIR}/shell/backend/wifijoin.h ${CMAKE_SOURCE_DIR}/shell/backend/wifijoin.cpp
         src/wifi.h src/wifi.cpp src/secretinput.h src/secretinput.cpp
+        ${CMAKE_SOURCE_DIR}/shell/backend/spaces.h ${CMAKE_SOURCE_DIR}/shell/backend/spaces.cpp
         ${CMAKE_SOURCE_DIR}/shell/backend/folderstack.h ${CMAKE_SOURCE_DIR}/shell/backend/folderstack.cpp
 )
 target_include_directories(shelf-settings PRIVATE src ${CMAKE_SOURCE_DIR}/apps/appstore/src ${CMAKE_SOURCE_DIR}/apps/common ${CMAKE_SOURCE_DIR}/shell/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)

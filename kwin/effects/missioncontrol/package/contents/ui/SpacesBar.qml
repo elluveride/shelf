@@ -22,7 +22,6 @@ Item {
     readonly property real cardH: tk.thumbHeight
     readonly property real cardW: Math.round(cardH * screenW / screenH)
     readonly property real gap: tk.thumbGap
-    readonly property url wallpaper: mc.wallpaper   // preloaded (main.qml)
     width: screenW
     height: tk.thumbTop + tk.thumbHeight + tk.bandBelowThumb
 
@@ -44,8 +43,8 @@ Item {
         WallpaperImage {
             y: -bar.y
             width: bar.screenW; height: bar.screenH
-            ready: bar.mc.wallpaperReady
-            fresh: bar.wallpaper
+            ready: bar.mc.wallpaperReadyFor(bar.current)   // preloaded (main.qml)
+            fresh: bar.mc.wallpaperFor(bar.current)
             // A tiny decode, smoothly upscaled, is the blur (MultiEffect's blur showed no effect in KWin's
             // effect scene); MultiEffect only adds Light's saturation lift.
             sourceSize: Qt.size(Math.round(bar.screenW / bar.tk.bandDownscale), Math.round(bar.screenH / bar.tk.bandDownscale))
@@ -108,7 +107,7 @@ Item {
                     id: mini
                     width: bar.cardW; height: bar.cardH
                     clip: true
-                    WallpaperImage { anchors.fill: parent; ready: bar.mc.wallpaperReady; fresh: bar.wallpaper
+                    WallpaperImage { anchors.fill: parent; ready: bar.mc.wallpaperReadyFor(card.desk); fresh: bar.mc.wallpaperFor(card.desk)
                                      sourceSize: Qt.size(bar.cardW * 2, bar.cardH * 2) }
                     Repeater {
                         model: winModel

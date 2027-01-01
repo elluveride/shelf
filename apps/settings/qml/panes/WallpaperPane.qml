@@ -17,9 +17,14 @@ Column {
     readonly property string playerCommand: "yay -S linux-wallpaperengine-git"
     readonly property bool live: !!currentSet && currentSet.type !== undefined
     readonly property var all: AssetPaths.wallpapers().concat(engine.wallpapers)
+    // Show on all Spaces off: what is chosen here is for the Space this window is on
+    Binding { target: Spaces; property: "watching"; value: !ShellSettings.wallpaperOnAllSpaces }
+    readonly property string space: ShellSettings.wallpaperOnAllSpaces ? "" : (Spaces.shown[Screen.name] || Spaces.current)
+    readonly property string chosen: space !== "" && ShellSettings.spaceWallpapers[space] || ShellSettings.wallpaper
+    function choose(name) { if (space !== "") ShellSettings.setSpaceWallpaper(space, name); else ShellSettings.wallpaper = name }
     readonly property var currentSet: {
         for (let i = 0; i < all.length; ++i)
-            if (all[i].name === ShellSettings.wallpaper)
+            if (all[i].name === chosen)
                 return all[i]
         return all.length ? all[0] : null
     }
@@ -73,10 +78,17 @@ Column {
                         onActivated: (v) => ShellSettings.wallpaperVariant = v
                     }
                 }
-                TipRow {
+                SettingRow {
                     label: qsTr("Show on all Spaces")
-                    reason: qsTr("Shelf draws one wallpaper behind every virtual desktop.")
-                    Switch { checked: true }
+                    detail: pane.space !== "" ? qsTr("Choosing one below changes %1 only.").arg(Spaces.names[pane.space] || "") : ""
+                    Switch {
+                        objectName: "allSpaces"
+                        checked: ShellSettings.wallpaperOnAllSpaces
+                        onToggled: (v) => {
+                            if (v) ShellSettings.wallpaper = pane.chosen   // the one that is seen becomes everybody's
+                            ShellSettings.wallpaperOnAllSpaces = v
+                        }
+                    }
                 }
             }
             Row {
@@ -108,6 +120,12 @@ Column {
             detail: qsTr("Wallpapers made for it react to what your computer plays.")
             Switch { checked: ShellSettings.engineReacts; onToggled: ShellSettings.engineReacts = !ShellSettings.engineReacts }
         }
+    }
+    Text {
+        width: parent.width
+        visible: pane.live && pane.space !== ""
+        text: qsTr("A live wallpaper shows its picture here. It plays when it is shown on all Spaces.")
+        font: Tokens.subheadlineStyleFont; color: Tokens.labelSecondary; wrapMode: Text.WordWrap
     }
     Text {
         width: parent.width
@@ -145,7 +163,7 @@ Column {
                     Column {
                         id: cell
                         required property var modelData
-                        readonly property bool selected: modelData.name === ShellSettings.wallpaper
+                        readonly property bool selected: modelData.name === pane.chosen
                         spacing: 6
                         Item {
                             width: Tokens.settingsWallpaperThumbWidth; height: Tokens.settingsWallpaperThumbHeight
@@ -168,7 +186,7 @@ Column {
                                 color: Qt.rgba(0, 0, 0, 0.35)
                                 SFSymbol { anchors.centerIn: parent; name: "circle.lefthalf.filled"; pointSize: 8; color: "white" }
                             }
-                            TapHandler { onTapped: ShellSettings.wallpaper = cell.modelData.name }
+                            TapHandler { onTapped: pane.choose(cell.modelData.name) }
                         }
                         Text {
                             width: Tokens.settingsWallpaperThumbWidth

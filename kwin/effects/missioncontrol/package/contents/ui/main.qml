@@ -42,6 +42,30 @@ KWin.SceneEffect {
         onCountChanged: effect.wallpaperRev++
         onDataChanged: effect.wallpaperRev++
     }
+    // A wallpaper per Space (Show on all Spaces off): the shell writes id -> picture beside it. {} = one for all.
+    property int spacesRev: 0
+    property FolderListModel spacesWatch: FolderListModel {
+        folder: StandardPaths.writableLocation(StandardPaths.GenericCacheLocation) + "/shelf"
+        nameFilters: ["spaces.ini"]
+        showDirs: false
+        onCountChanged: effect.spacesRev++
+        onDataChanged: effect.spacesRev++
+    }
+    // and at each open: a folder that wasn't there when KWin started (the first login) is never watched
+    property Connections spacesOnOpen: Connections { target: effect; function onVisibleChanged() { if (effect.visible) effect.spacesRev++ } }
+    property Component spacesFile: Component { Settings { location: StandardPaths.writableLocation(StandardPaths.GenericCacheLocation) + "/shelf/spaces.ini"; category: "Spaces" } }
+    readonly property var spacePictures: {
+        const o = {}, desks = KWin.Workspace.desktops
+        if (spacesRev >= 0) {
+            const file = spacesFile.createObject(effect)   // a new one: it reads what the file says now
+            for (const d of desks) { const p = String(file.value(d.id, "")); if (p !== "") o[d.id] = p }
+            file.destroy()
+        }
+        return o
+    }
+    function wallpaperFor(desk) { return desk && spacePictures[desk.id] || wallpaper }
+    function wallpaperReadyFor(desk) { return desk && spacePictures[desk.id] || wallpaperReady }
+
     // Not while KWin starts: no program gets an answer from KWin until its effects are loaded, and the decodes would run beside
     // the shell's first frames
     property bool preload: false
@@ -67,6 +91,25 @@ KWin.SceneEffect {
                                               sourceSize: Qt.size(Math.round(w / effect.motion.bandDownscale), Math.round(h / effect.motion.bandDownscale)) }
             property Image thumbReady: Image { source: effect.wallpaperReady; fillMode: Image.PreserveAspectCrop; asynchronous: true
                                                sourceSize: Qt.size(cardW * 2, effect.motion.thumbHeight * 2) }
+        }
+    }
+
+    property Instantiator spacePreloads: Instantiator {
+        model: effect.preload ? KWin.Workspace.screens : []
+        delegate: Instantiator {
+            id: ofScreen
+            required property QtObject modelData
+            readonly property real w: modelData.geometry.width
+            readonly property real h: modelData.geometry.height
+            model: [...new Set(Object.values(effect.spacePictures))]
+            delegate: QtObject {
+                required property string modelData
+                property Image full: Image { source: modelData; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize: Qt.size(ofScreen.w, ofScreen.h) }
+                property Image band: Image { source: modelData; fillMode: Image.PreserveAspectCrop; asynchronous: true
+                                             sourceSize: Qt.size(Math.round(ofScreen.w / effect.motion.bandDownscale), Math.round(ofScreen.h / effect.motion.bandDownscale)) }
+                property Image thumb: Image { source: modelData; fillMode: Image.PreserveAspectCrop; asynchronous: true
+                                              sourceSize: Qt.size(Math.round(effect.motion.thumbHeight * ofScreen.w / ofScreen.h) * 2, effect.motion.thumbHeight * 2) }
+            }
         }
     }
 
