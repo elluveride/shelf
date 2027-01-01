@@ -1,7 +1,10 @@
 #include "client.h"
 #include "fileurls.h"
+#include "firewall.h"
 #include "identity.h"
+#include "protocol.h"
 
+#include <QClipboard>
 #include <QCoreApplication>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
@@ -12,6 +15,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QJsonDocument>
 #include <QLocale>
 #include <QProcess>
@@ -91,7 +95,8 @@ void PhoneClient::call(const QString &method, const QVariantList &arguments, std
         const bool ok = r.type() == QDBusMessage::ReplyMessage;
         if (then)
             then(ok && !r.arguments().isEmpty() ? r.arguments().constFirst().toString() : QString(),
-                 ok ? QString() : r.errorName() == u"org.shelf.Phone1.Error" && !r.errorMessage().isEmpty() ? r.errorMessage() : u"gone"_s);
+                 ok ? QString() : r.errorName() == u"org.shelf.Phone1.Error" && !r.errorMessage().isEmpty() ? r.errorMessage()
+                 : r.errorName() == u"org.freedesktop.DBus.Error.AccessDenied" ? u"denied"_s : u"gone"_s);
     });
 }
 
@@ -100,16 +105,27 @@ void PhoneClient::onChanged()
     call(u"State"_s, {}, [this](const QString &answer, const QString &why) {
         if (why.isEmpty()) {
             m_state = parsed(answer);
+            m_firewall = m_state.value(u"paired"_s).toBool() ? QString() : firewall::on();
+            m_firewallCommand = firewall::command(m_firewall, m_state.value(u"networks"_s).toStringList(), phone::limits().port);
             Q_EMIT changed();
         }
     });
 }
 
+void PhoneClient::copy(const QString &text)
+{
+    QGuiApplication::clipboard()->setText(text);
+}
+
 void PhoneClient::onPairing()
 {
     call(u"Pairing"_s, {}, [this](const QString &answer, const QString &why) {
+        if (m_denied != (why == u"denied")) {
+            m_denied = !m_denied;
+            Q_EMIT changed();
+        }
         if (!why.isEmpty())
-            return;   // this program isn't the one that may ask
+            return;
         const QVariantMap now = parsed(answer);
         now.isEmpty() ? m_tick.stop() : m_tick.isActive() ? void() : m_tick.start();
         if (now != m_pairing) {

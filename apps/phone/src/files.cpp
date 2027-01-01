@@ -529,4 +529,5 @@ void Files::clear()
     for (const QList<quint32> ids = m_moving.keys(); quint32 id : ids)
         over(id, u"stopped"_s, m_link->connected());
     m_finished.clear();
+    m_scanAsked.invalidate();   // asked of this phone, not of the next one
 }

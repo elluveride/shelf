@@ -23,6 +23,7 @@ public:
     int port() const { return m_port; }
     QString trouble() const { return m_trouble; }   // "port": something else has it; "network": no home network
 
+    QStringList networks() const;     // 192.168.1.0/24: where phones may call from
     bool connected() const { return m_phone; }
     bool say(const QString &name, QJsonObject fields = {});   // to the phone; false without one, or when it doesn't read
 
@@ -76,7 +77,7 @@ private:
 
     Identity *m_identity;
     QList<Door *> m_doors;
-    QList<Peer *> m_peers;
+    QList<Peer *> m_peers, m_dropped;   // dropped: deleted when nobody is reading from it any more
     Peer *m_phone = nullptr;
     int m_port = 0, m_news = -1;
     QString m_trouble;

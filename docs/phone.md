@@ -3,12 +3,12 @@
 What Apple's devices do together, between an Android phone and the desktop: `android/` is the app for the phone, `apps/phone/` the PC's side. Off until somebody
 turns it on in the app Phone. Everything stays on the local network: no server, no account, no statistics.
 
-**State (31 December 2026):** the protocol is version 2. The Android app does everything in the table below in an emulator with Android 16; it has not been on a real phone yet.
-The PC's side (service and apps) is built on the branch `gg-link`; until that is merged, `apps/phone/src` here knows only the line itself, in version 1.
+**State (1 January 2027):** the protocol is version 2, and the app and the PC's side both speak it. The signed release build of the app was tried against the real service and its decoder in an emulator with
+Android 16 (`tools/dev/android-real.py`). Focus and the PC's own players are only built on the phone's side: the service doesn't know them yet, and the app's Focus switch is greyed out and says so.
 
 ## What it does, next to Apple
 
-"Emulator" means `tools/dev/android-e2e.py`: the real app in Android 16 against a PC made of Python (`fakepc.py`). "Service" means the same app against the real `shelf-phone-link` of `gg-link`.
+"Emulator" means `tools/dev/android-e2e.py`: the real app in Android 16 against a PC made of Python (`fakepc.py`). "Service" means the release build against the real `shelf-phone-link`.
 Nothing here was tested on the Galaxy S23, with a real mobile network, or over real Wi-Fi.
 
 | Apple | Shelf | What Android refuses | Tested |
@@ -21,12 +21,12 @@ Nothing here was tested on the Galaxy S23, with a real mobile network, or over r
 | Universal Clipboard | PC to phone by itself; phone to PC with a button, the share sheet or a tile in Quick Settings. Text only, pictures go as files | reading the clipboard in the background | emulator, service |
 | Handoff of web pages | share sheet to the PC; a page from the PC is offered as a notification | opening something from the background | emulator, service |
 | Ping from the Watch, Find My | ring the phone, even when it is silent. Same network only, no map | nothing | emulator, service (no sound heard: the emulator has none) |
-| Now Playing | both ways, with picture and controls | nothing | emulator |
-| Calls on the Mac | who is calling, silence, decline, answer, hang up | the call's sound and dialling don't go through the app, see below | emulator with made-up calls; service: only who is calling |
-| iPhone Mirroring | screen and, with a switch of its own, touch and keyboard | showing the screen without a question each time, or while locked; passwords stay black | emulator |
-| Continuity Camera | front or back camera as H.264 | starting it without a press on the phone | emulator, 30 pictures a second from its virtual camera |
-| Scan documents | pages, corners by hand if needed, PDF to the PC | as the camera | emulator, two pages |
-| Focus on all devices | Do Not Disturb the same on both | different Focus modes: only on and off | emulator |
+| Now Playing | the phone's players on the PC, with picture and controls. The PC's players on the phone: only the phone's half is built | nothing | service; the other way emulator |
+| Calls on the Mac | who is calling, silence, decline, answer, hang up | the call's sound and dialling don't go through the app, see below | emulator with made-up calls; service: who is calling, and decline |
+| iPhone Mirroring | screen and, with a switch of its own, touch and keyboard | showing the screen without a question each time, or while locked; passwords stay black | emulator; service: pictures, turning, Home |
+| Continuity Camera | front or back camera as H.264 | starting it without a press on the phone | emulator, 30 pictures a second from its virtual camera; service |
+| Scan documents | pages, corners by hand if needed, PDF to the PC | as the camera | emulator, two pages; service, one |
+| Focus on all devices | Do Not Disturb the same on both: the phone's half. **Not on the PC yet**, so the switch is greyed out | different Focus modes: only on and off | emulator, with the made-up PC only |
 | Instant Hotspot, unlocking, Sidecar, AirPlay | not built, see below | | |
 
 What one picture of the emulator can't say: how smooth the glass is on the S23. There it took 350 ms for a page with glass and 129 ms without, all drawn by the processor.
@@ -127,7 +127,7 @@ not connected, the PC refuses at the next attempt (`not-paired`), and the phone 
 | A replayed or photographed QR code | the secret works once and for two minutes; the PC then shows the name of the phone that is paired |
 | A stranger's device, a second phone | gets `not-paired` or `busy`, never a name or a text; connections, time and size are limited |
 | A paired phone gone bad, or its app | the schema; texts are shown as plain text; pictures are PNG only, small, decoded in the service and written anew; it can't start, read or type anything on the PC |
-| Another program on the PC | texts, files and the rest are only answered to Shelf's own apps: the caller must hold the app's name on the bus and run the very program file installed next to the service. Taking a free name is not enough. That doesn't stop malware that gets into one of these apps (`LD_PRELOAD`, say), which runs as the same user and can read the screen as well |
+| Another program on the PC | texts, files and the rest are only answered to Shelf's own apps: the caller must hold the app's name on the bus and run the very program file installed next to the service. Taking a free name is not enough. That doesn't stop malware that gets into one of these apps (`LD_PRELOAD`, say), which runs as the same user and can read the screen as well; nor one that starts Shelf's program itself and keeps the connection, or that listens to the whole session bus (`busctl --user monitor`), where texts, notifications and the pairing code pass |
 | Somebody with the PC's disk | texts are never written to it. The key, the phone's name and hash are in `~/.local/share/shelf/phone`, readable by the user only |
 | Logs | say that something happened, never who or what |
 
@@ -139,7 +139,8 @@ Shown in the app where it matters; the list of conversations is never called com
 
 - **RCS chats** (Google Messages): there is no interface for other apps. Google Messages keeps copies of some of them among the MMS, so a part may
   appear. Since Android 17 [encrypted ones are hidden](https://developer.android.com/about/versions/17/summary) from other apps. New ones still come as notifications and can be answered there.
-- **What Shelf sent itself** is hidden from it on Android 17 too (KDE's report above). The app therefore keeps its own list of what it sent.
+- **What Shelf sent itself** is hidden from it on Android 17 too (KDE's report above). The app therefore keeps its own list of what it sent,
+  the newest 200, encrypted with a key (AES-GCM) that can't leave Android's keystore. Not keeping them would leave holes in every conversation on Android 17. Unpairing deletes list and key; the app takes part in no backup.
 - **One-time codes** come [up to three hours late](https://developer.android.com/about/versions/17/behavior-changes-all) on Android 17, and since [Android 15](https://developer.android.com/about/versions/15/behavior-changes-all) they are blanked in notifications.
   Apps for watches and other companion devices are exempt; pretending to be one isn't done here.
 - **Group messages (MMS)** can be read, not sent. Pictures are only counted.
@@ -156,17 +157,20 @@ With a cable, on a Galaxy S23. Written from the documentation and not tried on a
 
    ```
    adb devices                          # one line that ends in "device"
-   adb -d install -r shelf-phone-debug.apk
+   adb -d install -r shelf-phone.apk
    ```
 
 5. **Afterwards** USB debugging off and Auto Blocker on again. Shelf doesn't need the cable.
-6. **Pair:** on the PC open Phone, turn it on and press "Pair a phone"; on the phone open Shelf and scan the code. Both in the same Wi-Fi; a guest network usually keeps devices apart. A firewall on the PC has to let TCP 47321 in.
+6. **Pair:** on the PC open Phone, turn it on and press "Pair a phone"; on the phone open Shelf and scan the code. Both in the same Wi-Fi; a guest network usually keeps devices apart. **Firewall:** if ufw or firewalld is on, the
+   page with the code says so and shows the command for the own network, such as `sudo ufw allow from 192.168.1.0/24 to any port 47321 proto tcp`. Only root can read the rules, so the page can't know
+   whether they let the phone in already. Without the rule the phone's packets vanish and its app says "The computer doesn't answer". To undo: the same command with `delete allow`.
 7. **Turn on what is wanted** under Features. Each switch says why it needs a permission. If Android greys out notification or accessibility access ("Restricted setting"):
    Settings > Apps > Shelf > ⋮ > Allow restricted settings, then again.
 8. **Battery:** Settings > Battery > Background usage limits > Never sleeping apps: add Shelf.
 
-Updates go the same way with `-r`; the pairing stays. This is a debug build: it is signed with a key made on this PC (not in git), and a build signed with another key can only be installed after removing the
-old one, which also forgets the pairing. To build: `cd android && ./gradlew :app:assembleDebug` with JDK 17 and `ANDROID_HOME`. `:stage` is a made-up app for the tests and doesn't belong on a real phone.
+Updates go the same way with `-r`; the pairing stays. **A debug build that is already on the phone can't be updated by this one**, because it is signed with another key: unpair, remove it
+(`adb -d uninstall org.shelf.phone`), install the release, pair again. To build: `android/release.sh OUT.apk` with JDK 17 and `ANDROID_HOME`. The release isn't debuggable and is made small by R8 (4 MB instead of 32).
+Its key and password are made the first time in `~/.local/share/shelf-dev-keys` (only the user can read it), never in the source tree and never given to Gradle. **Keep a copy of that folder**: without the key no update is possible. `:stage` is a made-up app for the tests and doesn't belong on a real phone.
 
 **`adb install` over a cable is the simplest way.** Google's [verification of developers](https://developer.android.com/developer-verification/guides/faq) leaves it alone: no registration, no waiting. Without a
 cable, a file from an unregistered developer needs a one-time setup with a restart and 24 hours of waiting. A free account for

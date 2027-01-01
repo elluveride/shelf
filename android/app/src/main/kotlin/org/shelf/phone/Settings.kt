@@ -8,11 +8,12 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import org.shelf.phone.protocol.Pairing
 import org.shelf.phone.protocol.Schema
+import java.util.Base64
 
 /** The PC this phone is paired with */
 class Pc(val name: String, val hash: ByteArray, val addresses: List<String>, val port: Int)
 
-/** What the app remembers, in its own private folder: the PC, the switches, the looks, and the texts that were sent from the PC (Texts.kt says why) */
+/** What the app remembers, in its own private folder: the PC, the switches, the looks, and the texts that were sent from the PC (Texts.kt says why), those only encrypted */
 class Settings(context: Context) {
     private val p: SharedPreferences = context.getSharedPreferences("shelf", Context.MODE_PRIVATE)
 
@@ -37,15 +38,17 @@ class Settings(context: Context) {
 
     /** Everything that came from being paired. The switches go as well: the next PC starts with nothing. */
     fun forget() {
-        p.edit { remove("name"); remove("hash"); remove("addresses"); remove("port"); remove("sent"); remove("on"); remove("texts") }
+        p.edit { remove("name"); remove("hash"); remove("addresses"); remove("port"); remove("sent"); remove("on"); remove("sealed") }
         pc = null
         on = emptySet()
     }
 
-    /** What was sent from the PC, the newest 200, as JSON */
+    /** What was sent from the PC, the newest 200, as JSON. On the disk only encrypted, with a key that can't leave Android's keystore; what can't be opened is as if it weren't there. */
     var texts: String
-        get() = p.getString("texts", "[]")!!
-        set(it) = p.edit { putString("texts", it) }
+        get() = p.getString("sealed", null)?.let { runCatching { Keys.open(Base64.getDecoder().decode(it)).decodeToString() }.getOrNull() } ?: "[]"
+        set(it) = p.edit { putString("sealed", Base64.getEncoder().encodeToString(Keys.seal(it.encodeToByteArray()))) }
+
+    init { if (p.contains("texts")) p.edit { remove("texts") } }      // the first builds kept them readable
 
     fun contrast(yes: Boolean) { p.edit { putBoolean("contrast", yes) }; contrast = yes }
     operator fun get(s: Switch): Boolean = s.name in on

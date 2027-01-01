@@ -50,6 +50,10 @@ android {
         versionName = "0.1"
         testInstrumentationRunner = "android.test.InstrumentationTestRunner"
     }
+    buildTypes {
+        // Unsigned on purpose: release.sh signs it afterwards, so that the key and its password never get near Gradle, its caches and its logs
+        release { isMinifyEnabled = true; isShrinkResources = true; isDebuggable = false; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt")) }
+    }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     packaging { resources.excludes += setOf("META-INF/*.version", "META-INF/**/LICENSE*", "DebugProbesKt.bin", "kotlin-tooling-metadata.json") }

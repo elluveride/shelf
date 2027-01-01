@@ -111,6 +111,7 @@ class Center:
 
 
 CENTER = Center()
+WINDOWS = {}      # the connections that hold the names of Phone Mirroring and Phone Camera
 SIGNALS = []
 LISTEN = bus()
 LISTEN.signal_subscribe(None, "org.shelf.Phone1", None, "/Phone", None, 0, lambda c, sender, path, i, member, args: SIGNALS.append((member, [str(x) for x in args.unpack()])))
@@ -201,6 +202,11 @@ class Service(unittest.TestCase):
         self.tmp.cleanup()
 
     # -- helpers
+    @property
+    def pid(self):
+        """The service itself, not the sandbox's script around it"""
+        return call(LISTEN, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetConnectionUnixProcessID", "(s)", ("org.shelf.Phone1",))
+
     def link(self):
         PHONE.StartPairing()
         link = PHONE.Pairing()["link"]
@@ -274,6 +280,7 @@ class Pairing(Service):
         s = NOBODY.State()
         self.assertTrue(s["paired"] and s["connected"])
         self.assertEqual((s["name"], s["battery"], s["system"]), ("Galaxy S23", 82, "Android 16"))
+        self.assertEqual(s["networks"], ["127.0.0.0/24"])
         self.assertEqual(PHONE.Pairing(), {})
         self.assertTrue(until(lambda: p.pc_can), "the PC says what it can")
         self.assertNotIn("clipboard", p.pc_can)      # off until somebody wants it
@@ -402,6 +409,93 @@ class Pairing(Service):
         self.assertTrue(until(lambda: not NOBODY.State()["paired"]))
 
 
+class UnpairMidway(Service):
+    """Unpaired, here or on the phone, while a question is open: it goes, and a late yes does nothing"""
+    def both(self, begin, after):
+        for here in (True, False):
+            with self.subTest(unpaired="here" if here else "on the phone"):
+                p = self.phone(f"p{here}")
+                p.pair(self.link())
+                p.wire.say("state", battery=50, charging=False, system="android", release="16", can=["files", "scan", "screen", "screen.control", "camera"])
+                self.assertTrue(until(lambda: "camera" in PHONE.State()["can"]))
+                got = begin(p)
+                PHONE.Unpair() if here else p.wire.say("unpair")
+                self.assertTrue(until(lambda: not NOBODY.State()["paired"]))
+                after(p, got)
+                self.assertEqual(PHONE.Transfers()["list"], [])
+                self.assertEqual(list((self.home / "Downloads").iterdir()), [])
+                self.assertTrue(until(lambda: not CENTER.now), CENTER.now)
+                cut(p)
+
+    def test_file_from_the_phone(self):
+        def begin(p):
+            p.wire.say("file.offer", id=2, files=[{"name": "a.txt", "size": 1}], **{"for": "files"})
+            return until(lambda: CENTER.find(title="“Galaxy S23” would like to share a file"))["id"]
+
+        def after(p, note):
+            self.assertTrue(until(lambda: note not in CENTER.now))
+            CENTER.press(note, "accept")                     # the press was on its way already
+            PHONE.AnswerFiles(2, True)
+        self.both(begin, after)
+
+    def test_file_to_the_phone(self):
+        src = self.home / "a.txt"
+        src.write_text("x")
+
+        def begin(p):
+            FINDER.SendFiles([str(src)])
+            return p.wire.want("file.offer")["id"]
+
+        def after(p, i):
+            try:
+                p.wire.say("file.answer", id=i, file=0, at=0)
+                self.assertNotIn("file.end", [m["t"] for m in iter(lambda: p.wire.hear(3), None)])
+            except (OSError, EOFError):
+                pass
+        self.both(begin, after)
+
+    def film(self, what, side, name):
+        con = WINDOWS.get(name) or WINDOWS.setdefault(name, bus(name))
+
+        def begin(p):
+            out, fds = con.call_with_unix_fd_list_sync("org.shelf.Phone1", "/Phone", "org.shelf.Phone1", "StartVideo", GLib.Variant("(ssi)", (what, side, 800)), None, 0, 5000, None, None)
+            p.wire.want("video.start")
+            s = socket.socket(fileno=fds.steal_fds()[out.unpack()[0]])
+            s.settimeout(5)
+            return s
+
+        def after(p, s):
+            data = b""
+            while got := s.recv(4096):
+                data += got
+            self.assertEqual(json.loads(data[5:]), {"t": "end", "why": "gone"})
+        self.both(begin, after)
+
+    def test_screen(self):
+        self.film("screen", "", "org.shelf.PhoneScreen")
+
+    def test_camera(self):
+        self.film("camera", "back", "org.shelf.PhoneCamera")
+
+    def test_scan(self):
+        """A scan that was asked of the old phone: what the next one calls a scan is asked about like any file"""
+        p = self.phone("old")
+        p.pair(self.link())
+        p.wire.say("state", battery=50, charging=False, system="android", release="16", can=["files", "scan"])
+        self.assertTrue(until(lambda: "scan" in PHONE.State()["can"]))
+        t = threading.Thread(target=PHONE.Scan)
+        t.start()
+        p.wire.say("done", re=p.wire.want("scan.start")["re"], ok=True)
+        t.join(5)
+        PHONE.Unpair()
+        cut(p)
+        p = self.phone("new")
+        p.pair(self.link())
+        p.wire.say("file.offer", id=2, files=[{"name": "a.pdf", "size": 1}], **{"for": "scan"})
+        self.assertTrue(until(lambda: CENTER.find(title="“Galaxy S23” would like to share a file")))
+        self.assertEqual(list((self.home / "Downloads").iterdir()), [])
+
+
 class Bus(unittest.TestCase):
     def test_ends_with_the_bus(self):
         """Its bus dies: so does it, and the port is free"""
@@ -446,7 +540,7 @@ class Port(Service):
         p = self.paired()
         self.env["SHELF_PHONE_PORT"] = str(self.port)
         for _ in range(3):
-            self.p.kill()
+            os.kill(self.pid, 9)
             self.p.wait()
             self.assertTrue(until(lambda: not has("org.shelf.Phone1")))
             self.run_link()
@@ -716,7 +810,7 @@ class BadPhone(Service):
                 TEXTS.Threads(10, timeout=0.05)
             except Refused:
                 pass
-        rss = int(re.search(r"VmRSS:\s+(\d+)", Path(f"/proc/{self.p.pid}/status").read_text())[1])
+        rss = int(re.search(r"VmRSS:\s+(\d+)", Path(f"/proc/{self.pid}/status").read_text())[1])
         self.assertLess(rss, 600_000 if "ASAN_OPTIONS" in os.environ else 120_000)
 
     def test_answers_nobody_asked_for(self):
@@ -1040,7 +1134,7 @@ class Files(Service):
         t.start()
         p.out.offer([("Beach.jpg", data)])
         CENTER.press(until(lambda: CENTER.find(title="“Galaxy S23” would like to share a file"))["id"], "accept")
-        self.assertTrue(until(lambda: (self.down / "Beach.jpg").exists(), 20))
+        self.assertTrue(until(lambda: (self.down / "Beach.jpg").exists(), 20), (PHONE.Transfers(), [n["title"] for n in CENTER.all], p.ended, p.out.open.keys(), p.out.ended, [(x.name, x.stat().st_size) for x in self.down.iterdir()]))
         time.sleep(0.1)
         stop.set()
         t.join()
@@ -1191,13 +1285,10 @@ class Files(Service):
 
 class Screen(Service):
     """The phone's screen on its way to a window; the pictures are any bytes here (decode.py has real ones)"""
-    BUS = None
-
     def window(self, what="screen", side="", most=1600):
-        cls = type(self)
-        cls.BUS = cls.BUS or bus("org.shelf.PhoneScreen")
+        con = WINDOWS.get("org.shelf.PhoneScreen") or WINDOWS.setdefault("org.shelf.PhoneScreen", bus("org.shelf.PhoneScreen"))
         try:
-            out, fds = cls.BUS.call_with_unix_fd_list_sync("org.shelf.Phone1", "/Phone", "org.shelf.Phone1", "StartVideo", GLib.Variant("(ssi)", (what, side, most)), None, 0, 5000, None, None)
+            out, fds = con.call_with_unix_fd_list_sync("org.shelf.Phone1", "/Phone", "org.shelf.Phone1", "StartVideo", GLib.Variant("(ssi)", (what, side, most)), None, 0, 5000, None, None)
         except GLib.Error as e:
             raise Refused(e) from None
         s = socket.socket(fileno=fds.steal_fds()[out.unpack()[0]])
@@ -1328,7 +1419,7 @@ class Screen(Service):
             p.wire.raw(f.video_frame(i, n, 4, 0, piece))
             time.sleep(0.009)
         self.assertEqual(p.wire.want("video.key")["id"], i)
-        self.assertLess(int(re.search(r"VmRSS:\s+(\d+)", Path(f"/proc/{self.p.pid}/status").read_text())[1]), 600_000 if "ASAN_OPTIONS" in os.environ else 120_000)
+        self.assertLess(int(re.search(r"VmRSS:\s+(\d+)", Path(f"/proc/{self.pid}/status").read_text())[1]), 600_000 if "ASAN_OPTIONS" in os.environ else 120_000)
 
 
 class Off(Service):

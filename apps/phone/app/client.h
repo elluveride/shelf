@@ -18,6 +18,9 @@ class PhoneClient : public QObject
     Q_PROPERTY(QVariantMap state READ state NOTIFY changed)        // PhoneService::State()
     Q_PROPERTY(QStringList able READ able NOTIFY changed)   // what the phone can do and is switched on here; empty while it is away
     Q_PROPERTY(QVariantMap pairing READ pairing NOTIFY pairingChanged)   // {seconds, link, code, candidate, accepted}
+    Q_PROPERTY(bool denied READ denied NOTIFY changed)     // the service doesn't take this program for Shelf's own (PhoneService::only)
+    Q_PROPERTY(QString firewall READ firewall NOTIFY changed)          // "ufw" or "firewalld" when one is on, and then
+    Q_PROPERTY(QString firewallCommand READ firewallCommand NOTIFY changed)   // what lets the phone through
     Q_PROPERTY(QVariantList transfers READ transfers NOTIFY transfersChanged)
 public:
     explicit PhoneClient(QObject *parent);   // no default: QML would make its own instead of calling create()
@@ -28,6 +31,10 @@ public:
     bool running() const { return m_running; }
     bool failed() const { return m_failed; }
     QVariantMap state() const { return m_state; }
+    bool denied() const { return m_denied; }
+    QString firewall() const { return m_firewall; }
+    QString firewallCommand() const { return m_firewallCommand; }
+    Q_INVOKABLE static void copy(const QString &text);
     QVariantMap pairing() const { return m_pairing; }
     QVariantList transfers() const { return m_transfers; }
 
@@ -67,7 +74,8 @@ private Q_SLOTS:
 
 private:
     void start();
-    bool m_on = false, m_running = false, m_failed = false;
+    bool m_on = false, m_running = false, m_failed = false, m_denied = false;
+    QString m_firewall, m_firewallCommand;
     QVariantMap m_state, m_pairing;
     QVariantList m_transfers;
     QTimer m_tick, m_patience;

@@ -80,6 +80,7 @@ PhoneLink::~PhoneLink()
         delete p->socket;
         delete p;
     }
+    qDeleteAll(m_dropped);
     if (m_news >= 0)
         ::close(m_news);
 }
@@ -170,6 +171,17 @@ QStringList PhoneLink::addresses() const
     QStringList out;
     for (const Door *d : m_doors)
         out << d->serverAddress().toString();
+    return out;
+}
+
+QStringList PhoneLink::networks() const
+{
+    QStringList out;
+    for (const Door *d : m_doors) {
+        const int length = d->entry().prefixLength();
+        out << QHostAddress(d->entry().ip().toIPv4Address() & (length > 0 ? ~0U << (32 - length) : 0U)).toString() + u'/' + QString::number(length);
+    }
+    out.removeDuplicates();
     return out;
 }
 
@@ -531,7 +543,8 @@ void PhoneLink::drop(Peer *p)
     if (candidate)
         forgetCode();
     p->patience.disconnect(this);
-    QTimer::singleShot(0, this, [p] { delete p; });   // it may be the one being read
+    m_dropped << p;   // it may be the one being read
+    QTimer::singleShot(0, this, [this, p] { m_dropped.removeOne(p); delete p; });
     if (phone)
         Q_EMIT left();
     if (phone || candidate)

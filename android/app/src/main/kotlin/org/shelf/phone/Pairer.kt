@@ -9,10 +9,14 @@ import org.shelf.phone.protocol.Message
 import org.shelf.phone.protocol.Names
 import org.shelf.phone.protocol.Pairing
 import org.shelf.phone.protocol.Schema
+import java.net.SocketTimeoutException
 import java.security.SecureRandom
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
+
+/** Its packets come to nothing: another network, or a firewall that drops them without a word. The PC's pairing page has the command. */
+const val SILENT = "The computer doesn't answer. Are both in the same Wi-Fi? If so, its firewall may be blocking this phone: the page with the code on the PC says what to do."
 
 /** Pairing as in docs/phone.md: with the QR code, or by comparing six digits */
 class Pairer(private val hub: Hub) {
@@ -53,6 +57,7 @@ class Pairer(private val hub: Hub) {
                     e is Refused -> "The PC isn't waiting for a phone. Press “Pair a phone” there, then try again."
                     e is Bad && e.message == "link" -> "This isn't a code from Shelf."
                     e is Bad -> "The PC didn't answer as expected. Nothing was paired."
+                    e is SocketTimeoutException -> SILENT
                     else -> "The PC can't be reached. Are both in the same network?"
                 }
                 step = Step.Failed
@@ -63,7 +68,7 @@ class Pairer(private val hub: Hub) {
     private fun connect(addresses: List<String>, port: Int, pin: ByteArray?): Pair<Wire, Message> {
         var last: Exception = Bad("no address")
         for (address in addresses) {
-            val w = try { Wire(hub.network, address, port, pin) } catch (e: Exception) { last = e; continue }
+            val w = try { Wire(hub.network, address, port, pin) } catch (e: Exception) { if (last !is SocketTimeoutException) last = e; continue }
             wire = w
             val hello = w.hello(hub.name)
             pcName = Names.line(hello.text("name")).ifEmpty { "PC" }

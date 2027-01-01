@@ -35,8 +35,11 @@ class Screen(hub: Hub, private val video: Video) : Feature(hub, Switch.Screen) {
 
 /** Invisible: brings Android's own question, because only a window may ask it */
 class ScreenActivity : ComponentActivity() {
+    /** Who asked. Android's question may stay open while this phone is unpaired and paired with another PC: yes counts only for the one it was asked for */
+    private companion object { var asked: Wanted? = null }      // outlives this window, which Android makes anew when the phone is turned
     private val ask = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val data = r.data
+        if (asked == null || asked !== hub.video.wanted) return@registerForActivityResult finish()
         if (r.resultCode == Activity.RESULT_OK && data != null) startForegroundService(Intent(this, ScreenService::class.java).putExtra("data", data)) else hub.video.refuse("refused")
         finish()
     }
@@ -44,7 +47,7 @@ class ScreenActivity : ComponentActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         if (state != null) return
-        if (hub.video.wanted?.what != "screen") return finish()
+        asked = hub.video.wanted?.takeIf { it.what == "screen" } ?: return finish()
         val m = getSystemService(MediaProjectionManager::class.java)
         ask.launch(if (Build.VERSION.SDK_INT >= 34) m.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay()) else m.createScreenCaptureIntent())
     }
@@ -81,6 +84,9 @@ class ScreenService : Service() {
         override fun onDisplayRemoved(id: Int) = Unit
         override fun onDisplayChanged(id: Int) { hub.safely("screen") { show() } }
     }
+
+    /** The same news on another way: the order of the two isn't promised, and show() only does something when the size is new */
+    override fun onConfigurationChanged(c: android.content.res.Configuration) { super.onConfigurationChanged(c); hub.safely("screen") { if (display != null) show() } }
 
     private fun show() {
         val w = hub.video.wanted?.takeIf { it.id == mine } ?: return

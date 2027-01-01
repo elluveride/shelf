@@ -10,6 +10,10 @@ import java.security.PrivateKey
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import java.security.spec.ECGenParameterSpec
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.X509ExtendedKeyManager
@@ -20,6 +24,8 @@ import org.shelf.phone.protocol.Pairing
 /** This phone's key. It is made in Android's keystore and can't leave it. */
 object Keys {
     private const val NAME = "phone"
+    private const val KEPT = "kept"
+    private const val GCM = "AES/GCM/NoPadding"
     private val store: KeyStore get() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
     @Synchronized private fun entry(): KeyStore.PrivateKeyEntry {
@@ -33,8 +39,17 @@ object Keys {
 
     val hash: ByteArray get() = Pairing.sha(entry().certificate.encoded)
 
-    /** After unpairing: the next PC meets a phone nobody can recognise */
-    @Synchronized fun renew() = store.deleteEntry(NAME)
+    /** After unpairing: the next PC meets a phone nobody can recognise, and what was kept from the old one can't be opened any more */
+    @Synchronized fun renew() { store.deleteEntry(NAME); store.deleteEntry(KEPT) }
+
+    @Synchronized private fun kept(): SecretKey = (store.getKey(KEPT, null) as? SecretKey) ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
+        init(KeyGenParameterSpec.Builder(KEPT, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT).setKeySize(256)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
+    }.generateKey()
+
+    /** AES-GCM; the keystore picks a new nonce each time, which goes in front */
+    fun seal(data: ByteArray): ByteArray = Cipher.getInstance(GCM).run { init(Cipher.ENCRYPT_MODE, kept()); iv + doFinal(data) }
+    fun open(sealed: ByteArray): ByteArray = Cipher.getInstance(GCM).run { init(Cipher.DECRYPT_MODE, kept(), GCMParameterSpec(128, sealed, 0, 12)); doFinal(sealed, 12, sealed.size - 12) }
 
     /** TLS 1.3 with this phone's certificate. `pin` is the hash the PC's must have; without one (comparing digits) `seen` gets it, and the digits decide. */
     fun tls(pin: ByteArray?, seen: (ByteArray) -> Unit): SSLContext {

@@ -44,6 +44,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -220,10 +221,10 @@ fun Item(title: String, sub: String? = null, symbol: Symbol? = null, tile: Color
 fun SymbolTile(symbol: Symbol, color: Color) = Box(Modifier.size(32.dp).background(color, RoundedCornerShape(9.dp)), Alignment.Center) { Icon(symbol, Color.White, size = 20.dp) }
 
 @Composable
-fun SwitchRow(title: String, sub: String?, on: Boolean, symbol: Symbol? = null, tile: Color? = null, change: (Boolean) -> Unit) {
+fun SwitchRow(title: String, sub: String?, on: Boolean, symbol: Symbol? = null, tile: Color? = null, enabled: Boolean = true, change: (Boolean) -> Unit) {
     val look = LocalLook.current
     val at by animateFloatAsState(if (on) 1f else 0f, if (look.calm) snap() else Springs.calm, label = title)
-    Item(title, sub, symbol, tile, modifier = Modifier.toggleable(on, role = Role.Switch, onValueChange = change)) {
+    Item(title, sub, symbol, tile, modifier = Modifier.alpha(if (enabled) 1f else 0.5f).toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = change)) {
         Box(Modifier.size(54.dp, 30.dp).clip(RoundedCornerShape(50)).background(look.colors.control).background(look.colors.on.copy(alpha = at)).padding(2.5.dp)) {
             Box(Modifier.graphicsLayer { translationX = at * 17.dp.toPx() }.size(32.dp, 25.dp).background(Color.White, RoundedCornerShape(50)))
         }
