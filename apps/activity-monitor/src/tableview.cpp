@@ -124,12 +124,30 @@ void CellDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option, 
         text.setLeft(text.left() + m::cellLeft);
     }
     text.setRight(text.right() + 1 - m::cellRight);
-    painter->setFont(Theme::instance()->font(m::textSize));
     painter->setPen(ink);
-    const Qt::Alignment align = index.data(Qt::TextAlignmentRole).value<Qt::Alignment>();
     const QString s = index.data(Qt::DisplayRole).toString();
-    painter->drawText(text, int(align ? align : Qt::AlignLeft | Qt::AlignVCenter),
-                      painter->fontMetrics().elidedText(s, Qt::ElideRight, int(text.width()) + 1));
+    if (s.isEmpty())
+        return;
+    // Most cells say what others say too, and all are drawn again with every step of scrolling: laid out once
+    const QFont font = Theme::instance()->font(m::textSize);
+    if (m_font != font) {
+        m_font = font;
+        m_texts.clear();
+    }
+    painter->setFont(m_font);
+    QStaticText *laid = m_texts.object(s);
+    if (!laid) {
+        laid = new QStaticText(s);
+        laid->setTextFormat(Qt::PlainText);
+        laid->prepare({}, m_font);
+        m_texts.insert(s, laid);
+    }
+    const bool right = index.data(Qt::TextAlignmentRole).value<Qt::Alignment>() & Qt::AlignRight;
+    const QSizeF size = laid->size();
+    if (size.width() > text.width() + 1)
+        painter->drawText(text, (right ? Qt::AlignRight : Qt::AlignLeft) | Qt::AlignVCenter, painter->fontMetrics().elidedText(s, Qt::ElideRight, int(text.width()) + 1));
+    else
+        painter->drawStaticText(QPointF(right ? text.right() - size.width() : text.left(), text.top() + (text.height() - size.height()) / 2), *laid);
 }
 
 QSize CellDelegate::sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const

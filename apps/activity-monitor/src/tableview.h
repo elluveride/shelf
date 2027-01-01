@@ -3,7 +3,9 @@
 // With scroll bars that are always there (a mouse is plugged in) macOS 27 rounds the stripes and keeps them clear of the bar.
 #pragma once
 
+#include <QCache>
 #include <QHeaderView>
+#include <QStaticText>
 #include <QStyledItemDelegate>
 #include <QTreeView>
 
@@ -28,6 +30,10 @@ public:
     using QStyledItemDelegate::QStyledItemDelegate;
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override;
+
+private:
+    mutable QCache<QString, QStaticText> m_texts{2000};
+    mutable QFont m_font;
 };
 
 class TableView : public QTreeView

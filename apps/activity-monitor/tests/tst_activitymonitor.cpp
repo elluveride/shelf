@@ -833,7 +833,8 @@ private Q_SLOTS:
         const QStringList mine = openFiles(getpid());
         QVERIFY(mine.contains(u"TCP 127.0.0.1:%1 (listening)"_s.arg(server.serverPort())));
         QCOMPARE(mine.first(), QDir::currentPath());
-        QVERIFY(openFiles(1).isEmpty() || geteuid() == 0);
+        if (QFileInfo(u"/proc/1"_s).ownerId() != getuid() && geteuid() != 0)   // in a sandbox it is ours
+            QVERIFY(openFiles(1).isEmpty());
     }
 
     // % GPU and GPU Time, from a made-up /proc
