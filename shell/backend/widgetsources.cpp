@@ -113,6 +113,14 @@ void BatteryDevices::release()
         m_timer.stop();
 }
 
+void BatteryDevices::setPhone(const QVariantMap &row)
+{
+    if (row == m_phone)
+        return;
+    m_phone = row;
+    Q_EMIT changed();
+}
+
 void BatteryDevices::deviceListChanged()
 {
     refresh();

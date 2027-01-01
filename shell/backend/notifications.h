@@ -21,6 +21,8 @@ struct Notification {
     int timeoutMs = -1;   // -1 server default, 0 never
     bool resident = false;
     QString jarvis;       // hint x-shelf-jarvis: what a click opens in Jarvis, "event:<key>" or "app"
+    QString phone;        // hints x-shelf-phone(-name): mirrored from this phone (docs/phone.md), "" = not
+    QString phoneOpen;    // hint x-shelf-phone-open: what a click opens, "messages", "phone", "downloads" or "page:<https address>"
     QString replyPlaceholder;   // the inline-reply field's hint ("Message")
     bool banner = true;   // currently shown as a banner
     bool keepInCenter = true;   // Settings > Notifications > app: "Show in Notification Center"
@@ -52,7 +54,7 @@ class NotificationsModel : public QAbstractListModel
 
 public:
     enum Role { IdRole = Qt::UserRole + 1, AppNameRole, AppIconRole, SummaryRole, BodyRole, ActionsRole, ImageRole,
-                UrgencyRole, BannerRole, TimeRole, PreviewRole, GroupKeyRole, ReplyPlaceholderRole };
+                UrgencyRole, BannerRole, TimeRole, PreviewRole, GroupKeyRole, ReplyPlaceholderRole, PhoneRole };
     explicit NotificationsModel(QObject *parent);
     // tests: exportOnBus=false never touches the session bus
     NotificationsModel(bool exportOnBus, QObject *parent);
@@ -114,6 +116,7 @@ Q_SIGNALS:
     void replied(uint id, const QString &text);
     // A click on one of Jarvis' alerts. The shell opens it itself: the daemon that sent it may have been restarted since
     void jarvisWanted(const QString &what);
+    void phoneWanted(const QString &what);   // the same for the phone's (Notification::phoneOpen)
     // A banner wants a sound: a Shelf sound id ("notification") or an absolute file from the sound-file hint
     void soundRequested(const QString &idOrFile);
 

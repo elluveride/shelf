@@ -57,7 +57,8 @@ qt_add_qml_module(shelf-shell
         backend/controldetails.h backend/controldetails.cpp
         backend/wifijoin.h backend/wifijoin.cpp
         backend/bluetooth.h backend/bluetooth.cpp
-        backend/clipboardhistory.h backend/clipboardhistory.cpp
+        backend/clipboardhistory.h backend/clipboardhistory.cpp backend/phoneclipboard.h backend/phoneclipboard.cpp
+        ${CMAKE_SOURCE_DIR}/apps/common/phonestate.h ${CMAKE_SOURCE_DIR}/apps/common/phonestate.cpp
         backend/statusitems.h backend/statusitems.cpp
         backend/launcherentries.h backend/launcherentries.cpp
         backend/desktopfiles.h backend/desktopfiles.cpp
@@ -202,6 +203,13 @@ if(BUILD_TESTING)
     target_link_libraries(tst_filepreview PRIVATE shelfkit Qt6::Test Qt6::Qml Qt6::Quick)
     add_test(NAME shell-filepreview COMMAND tst_filepreview)
     set_tests_properties(shell-filepreview PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    add_executable(tst_phoneshell tests/tst_phoneshell.cpp backend/phoneclipboard.cpp backend/clipboardhistory.cpp ${CMAKE_SOURCE_DIR}/apps/common/phonestate.cpp)
+    target_include_directories(tst_phoneshell PRIVATE backend ${CMAKE_SOURCE_DIR}/apps/common ${SHELF_GEN_DIR}/cpp)
+    add_dependencies(tst_phoneshell shelf_tokens)
+    set_target_properties(tst_phoneshell PROPERTIES AUTOMOC ON)
+    target_link_libraries(tst_phoneshell PRIVATE Qt6::Test Qt6::Qml Qt6::Gui Qt6::DBus KF6::GuiAddons)
+    add_test(NAME shell-phone COMMAND tst_phoneshell)
+    set_tests_properties(shell-phone PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent")
     add_executable(tst_clipboardhistory tests/tst_clipboardhistory.cpp backend/clipboardhistory.cpp)
     target_include_directories(tst_clipboardhistory PRIVATE backend ${SHELF_GEN_DIR}/cpp)
     add_dependencies(tst_clipboardhistory shelf_tokens)

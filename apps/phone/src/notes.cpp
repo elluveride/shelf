@@ -73,7 +73,7 @@ void Notes::icon(const QString &pkg, const QString &png64)
     if (png.isEmpty() || !QDir().mkpath(m_folder) || !QFile::setPermissions(m_folder, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner))
         return;
     // named after the picture: whoever shows it may keep what it once read from a name
-    const QString file = m_folder + u'/' + QString::fromLatin1(QCryptographicHash::hash(pkg.toUtf8() + png, QCryptographicHash::Sha256).first(16).toHex()) + u".png"_s;
+    const QString file = m_folder + u'/' + QString::fromLatin1(QCryptographicHash::hash(QByteArray(pkg.toUtf8() + png), QCryptographicHash::Sha256).first(16).toHex()) + u".png"_s;
     QFile f(file);
     if (!f.open(QIODevice::WriteOnly) || f.write(png) != png.size())
         return;

@@ -58,7 +58,7 @@ QVariantMap PhonePlayer::metadata() const
         return {};
     const auto text = [t](const char16_t *k) { return phone::oneLine(t->f[QStringView(k)].toString()); };
     const QString title = text(u"title"), artist = text(u"artist"), album = text(u"album");
-    const QByteArray id = QCryptographicHash::hash((m_current + u'\n' + title + u'\n' + artist + u'\n' + album).toUtf8(), QCryptographicHash::Sha256).first(8).toHex();
+    const QByteArray id = QCryptographicHash::hash(QByteArray((m_current + u'\n' + title + u'\n' + artist + u'\n' + album).toUtf8()), QCryptographicHash::Sha256).first(8).toHex();
     QVariantMap m{{u"mpris:trackid"_s, QVariant::fromValue(QDBusObjectPath(u"/org/shelf/phone/"_s + QString::fromLatin1(id)))}, {u"xesam:title"_s, title},
                   {u"xesam:artist"_s, QStringList{artist}}, {u"xesam:album"_s, album}, {u"mpris:length"_s, qlonglong(t->f[u"length"].toDouble()) * 1000}};
     if (!t->art.isEmpty())
@@ -96,7 +96,7 @@ void PhonePlayer::art(const QString &id, const QString &png64)
     const QByteArray png = data ? Notes::cleanPng(*data, 512) : QByteArray();
     if (png.isEmpty() || !QDir().mkpath(m_folder) || !QFile::setPermissions(m_folder, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner))
         return;
-    const QString file = m_folder + u'/' + QString::fromLatin1(QCryptographicHash::hash(id.toUtf8() + png, QCryptographicHash::Sha256).first(16).toHex()) + u".png"_s;
+    const QString file = m_folder + u'/' + QString::fromLatin1(QCryptographicHash::hash(QByteArray(id.toUtf8() + png), QCryptographicHash::Sha256).first(16).toHex()) + u".png"_s;
     QFile out(file);
     if (!out.open(QIODevice::WriteOnly) || out.write(png) != png.size())
         return;

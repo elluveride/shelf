@@ -10,6 +10,7 @@ qt_add_library(shelfphonelink STATIC
     src/notes.h src/notes.cpp
     src/files.h src/files.cpp
     src/mpris.h src/mpris.cpp
+    src/video.h src/video.cpp
     src/service.h src/service.cpp)
 qt_add_resources(shelfphonelink "phone_protocol" PREFIX /phone FILES protocol.json)
 target_include_directories(shelfphonelink PUBLIC src)
@@ -19,6 +20,51 @@ qt_add_executable(shelf-phone-link src/servicemain.cpp)
 target_link_libraries(shelf-phone-link PRIVATE shelfphonelink)
 install(TARGETS shelf-phone-link DESTINATION ${KDE_INSTALL_LIBDIR})
 
+# decodes the pictures of the phone's screen in a sandbox of its own; no Qt in it
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(PHONE_AV REQUIRED IMPORTED_TARGET libavcodec libavutil libswscale)
+add_executable(shelf-phone-decode decode/main.cpp)
+target_link_libraries(shelf-phone-decode PRIVATE PkgConfig::PHONE_AV)
+install(TARGETS shelf-phone-decode DESTINATION ${KDE_INSTALL_LIBDIR})
+
+if(NOT PHONE_CORE_ONLY)   # the apps (a quick build of the service alone leaves them out)
+    find_package(Qt6 REQUIRED COMPONENTS Widgets Quick QuickControls2)
+    find_package(KF6WindowSystem REQUIRED)
+    find_package(KF6Prison REQUIRED)   # the QR code
+    set(PHONE_QML_FILES)
+    foreach(f Main Look Hero OffPage StartingPage PairPage PhonePage PowerRow Messages Avatar Bubble RoundButton Mirror)
+        set_source_files_properties(qml/${f}.qml PROPERTIES QT_RESOURCE_ALIAS ${f}.qml)
+        list(APPEND PHONE_QML_FILES qml/${f}.qml)
+    endforeach()
+    foreach(f Switch FocusRing PushButton Group SettingRow SectionHeader PaneIcon CheckBox AlertSheet)   # System Settings' own
+        set_source_files_properties(../settings/qml/controls/${f}.qml PROPERTIES QT_RESOURCE_ALIAS ${f}.qml)
+        list(APPEND PHONE_QML_FILES ../settings/qml/controls/${f}.qml)
+    endforeach()
+    set_source_files_properties(../quicklook/qml/RoundedClip.qml PROPERTIES QT_RESOURCE_ALIAS RoundedClip.qml)
+    list(APPEND PHONE_QML_FILES ../quicklook/qml/RoundedClip.qml)
+    qt_add_library(shelfphone STATIC)
+    qt_add_qml_module(shelfphone URI ShelfPhone VERSION 1.0
+        QML_FILES ${PHONE_QML_FILES}
+        SOURCES app/client.h app/client.cpp app/texts.h app/texts.cpp app/screen.h app/screen.cpp
+                ${CMAKE_SOURCE_DIR}/shell/backend/settings.h ${CMAKE_SOURCE_DIR}/shell/backend/settings.cpp)
+    target_include_directories(shelfphone PUBLIC app ${CMAKE_SOURCE_DIR}/apps/common ${CMAKE_SOURCE_DIR}/shell/backend ${CMAKE_SOURCE_DIR}/shelfkit/src)
+    target_link_libraries(shelfphone PUBLIC shelfphonelink Qt6::Quick Qt6::QuickControls2 Qt6::DBus shelfkit)
+    qt_add_executable(shelf-phone app/main.cpp)
+    target_link_libraries(shelf-phone PRIVATE shelfphone shelfphoneplugin KF6::WindowSystem KF6::Prison Qt6::Widgets)
+    shelf_shared_fonts(shelf-phone)
+    install(TARGETS shelf-phone ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
+    install(FILES org.shelf.phone.desktop org.shelf.messages.desktop org.shelf.phonemirroring.desktop DESTINATION ${KDE_INSTALL_APPDIR})
+    # libshelfkit exports PROTECTED symbols; consumers must not use direct extern access
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        foreach(t shelfphone shelfphoneplugin shelf-phone)
+            target_compile_options(${t} PRIVATE -mno-direct-extern-access)
+        endforeach()
+    endif()
+    if(BUILD_TESTING)
+        add_test(NAME phone-qml-smoke COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/qml-smoke.sh $<TARGET_FILE:shelf-phone>)
+    endif()
+endif()
+
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     add_executable(tst_phoneprotocol tests/tst_protocol.cpp)
@@ -26,11 +72,16 @@ if(BUILD_TESTING)
     target_compile_definitions(tst_phoneprotocol PRIVATE VECTORS="${CMAKE_CURRENT_SOURCE_DIR}/tests/vectors.json")
     add_test(NAME phone-protocol COMMAND tst_phoneprotocol)
 
+    add_executable(tst_phonedoor tests/tst_door.cpp)
+    add_test(NAME phone-decode-door COMMAND tst_phonedoor)
+    add_test(NAME phone-decode COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_decode.py $<TARGET_FILE:shelf-phone-decode>)
+    set_tests_properties(phone-decode PROPERTIES TIMEOUT 200)
+
     # the real service against a phone made of Python, on loopback and a private bus
     find_program(OPENSSL_EXECUTABLE openssl)
-    execute_process(COMMAND ${Python3_EXECUTABLE} -c "import dbus, gi" RESULT_VARIABLE _rc OUTPUT_QUIET ERROR_QUIET)
+    execute_process(COMMAND ${Python3_EXECUTABLE} -c "import gi" RESULT_VARIABLE _rc OUTPUT_QUIET ERROR_QUIET)
     if(OPENSSL_EXECUTABLE AND _rc EQUAL 0)
-        add_test(NAME phone-link COMMAND dbus-run-session -- ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_link.py $<TARGET_FILE:shelf-phone-link>)
-        set_tests_properties(phone-link PROPERTIES TIMEOUT 240)
+        add_test(NAME phone-link COMMAND dbus-run-session --config-file=${CMAKE_SOURCE_DIR}/tools/dev/bare-bus.conf -- ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_link.py $<TARGET_FILE:shelf-phone-link>)
+        set_tests_properties(phone-link PROPERTIES TIMEOUT 500)
     endif()
 endif()

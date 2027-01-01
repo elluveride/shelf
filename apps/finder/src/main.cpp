@@ -15,6 +15,7 @@
 #include <KWindowSystem>
 
 #include "fileops.h"
+#include "../../common/phonestate.h"
 #include "menuexport.h"
 #include "providers.h"
 #include "thumbnails.h"
@@ -194,8 +195,10 @@ int main(int argc, char *argv[])
         return 1;
     service->root = engine.rootObjects().constFirst();
     // the desktop's files belong to Finder, too: one Undo for both
-    if (auto *ops = engine.singletonInstance<FileOps *>(u"ShelfFinder"_s, u"FileOps"_s))
+    if (auto *ops = engine.singletonInstance<FileOps *>(u"ShelfFinder"_s, u"FileOps"_s)) {
         ops->setPeer(u"org.shelf.Shell"_s);
+        ops->setPhone(new PhoneState(ops));
+    }
     return app.exec();
 }
 

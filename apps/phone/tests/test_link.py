@@ -1070,6 +1070,147 @@ class Files(Service):
         self.assertTrue(until(lambda: not p.files.open))
 
 
+class Screen(Service):
+    """The phone's screen on its way to a window; the pictures are any bytes here (decode.py has real ones)"""
+    BUS = None
+
+    def window(self, what="screen", side="", most=1600):
+        cls = type(self)
+        cls.BUS = cls.BUS or bus("org.shelf.PhoneScreen")
+        try:
+            out, fds = cls.BUS.call_with_unix_fd_list_sync("org.shelf.Phone1", "/Phone", "org.shelf.Phone1", "StartVideo", GLib.Variant("(ssi)", (what, side, most)), None, 0, 5000, None, None)
+        except GLib.Error as e:
+            raise Refused(e) from None
+        s = socket.socket(fileno=fds.steal_fds()[out.unpack()[0]])
+        s.settimeout(5)
+        return s
+
+    def get(self, s):
+        def exactly(n):
+            out = b""
+            while len(out) < n:
+                got = s.recv(n - len(out))
+                if not got:
+                    raise EOFError
+                out += got
+            return out
+        size, kind = struct.unpack(">IB", exactly(5))
+        data = exactly(size - 1)
+        return json.loads(data) if kind == 1 else (*struct.unpack(">IB", data[:5]), data[5:])
+
+    def say(self, s, name, **fields):
+        s.sendall(f.frame(json.dumps({"t": name, **fields}).encode()))
+
+    def running(self):
+        p = self.phone()
+        p.pair(self.link())
+        p.wire.say("state", battery=50, charging=False, system="android", release="16", can=["screen", "screen.control"])
+        self.assertTrue(until(lambda: "screen" in PHONE.State()["can"]))
+        s = self.window()
+        m = p.wire.want("video.start")
+        p.wire.say("done", re=m["re"], ok=True)
+        p.wire.say("video.on", id=m["id"], what="screen", width=720, height=1560, turn=0)
+        self.assertEqual(self.get(s), {"t": "on", "width": 720, "height": 1560, "turn": 0})
+        return p, s, m["id"]
+
+    def test_film(self):
+        p = self.paired()
+        p.movie = (720, 1560, [(f.CONFIG, b"c" * 30), (f.KEY, b"k" * 100_000)] + [(0, bytes([i]) * 5000) for i in range(20)])
+        p.can = [*p.can, "screen", "screen.control"] if "screen" not in p.can else p.can
+        p.wire.say("state", battery=50, charging=False, system="android", release="16", can=p.can)
+        self.assertTrue(until(lambda: "screen" in PHONE.State()["can"]))
+        s = self.window()
+        self.assertEqual(self.get(s)["t"], "on")
+        for i in range(100):
+            number, flags, data = self.get(s)
+            self.assertEqual((number, flags, data), (i + 1, *p.movie[2][i % 22]))
+            self.say(s, "video.shown", picture=number)
+        self.say(s, "input.stroke", stroke=1, points=[{"x": 5, "y": 7, "at": 0}, {"x": 70000, "y": -3, "at": 20}], last=False)
+        self.say(s, "input.stroke", stroke=1, points=[{"x": 9, "y": 9, "at": 30}], last=True)
+        self.say(s, "input.key", what="home")
+        self.say(s, "input.text", text="hello")
+        self.say(s, "input.key", what="reboot")
+        self.say(s, "sms.send", to="+1555", text="no")        # nothing else goes this way
+        self.assertTrue(until(lambda: len(p.inputs) >= 3))
+        points = [q for m in p.inputs if m["t"] == "input.stroke" for q in m["points"]]
+        self.assertEqual(points, [{"x": 5, "y": 7, "at": 0}, {"x": 65535, "y": 0, "at": 20}, {"x": 9, "y": 9, "at": 30}])
+        self.assertEqual([m["last"] for m in p.inputs if m["t"] == "input.stroke"][-1], True)
+        self.assertEqual([(m["t"], m.get("what") or m.get("text")) for m in p.inputs if m["t"] != "input.stroke"], [("input.key", "home"), ("input.text", "hello")])
+        self.assertEqual(p.sent, [])
+        s.close()
+        self.assertTrue(until(lambda: p.video is None))
+
+    def test_who_and_when(self):
+        p = self.paired()
+        self.refused(self.window, "microphone", why="off")
+        PHONE.SetFeature("screen", False)
+        self.refused(self.window, why="off")
+        self.assertNotIn("screen", until(lambda: p.pc_can))
+        with self.assertRaises(GLib.Error) as e:
+            PHONE.b.call_sync("org.shelf.Phone1", "/Phone", "org.shelf.Phone1", "StartVideo", GLib.Variant("(ssi)", ("screen", "", 800)), None, 0, 5000, None)
+        self.assertIn("AccessDenied", Gio.DBusError.get_remote_error(e.exception))
+
+    def test_refused_and_stopped(self):
+        p, s, i = self.running()
+        p.wire.say("video.stop", id=i, why="locked")
+        self.assertEqual(self.get(s), {"t": "end", "why": "locked"})
+        s = self.window()
+        m = p.wire.want("video.start")
+        p.wire.say("done", re=m["re"], ok=False, why="refused")
+        self.assertEqual(self.get(s), {"t": "end", "why": "refused"})
+        s = self.window()
+        p.wire.want("video.start")
+        cut(p)
+        self.assertEqual(self.get(s), {"t": "end", "why": "gone"})
+
+    def test_one_at_a_time(self):
+        p, s, i = self.running()
+        self.window()
+        self.assertEqual(p.wire.want("video.stop")["id"], i)
+        self.assertEqual(self.get(s)["why"], "stopped")
+
+    def test_lies(self):
+        """Pictures that can't be end the connection; those of a video that is over are only counted"""
+        big = b"x" * f.LIMITS["videoChunk"]
+        for frames in ([(0, 5, 1 | 4, b"a"), (0, 5, 4, b"a")], [(0, 5, 1 | 4, b"a"), (0, 4, 4, b"a")], [(0, 5, 1, b"a"), (0, 6, 4, b"a")], [(0, 5, 1, b"a"), (0, 5, 4, b"a")],
+                       [(0, 5, 1, big)] * (f.LIMITS["videoPicture"] // len(big) + 1), [(0, 5, 8, b"a")], [(7, n, 1 | 4, big) for n in range(400)]):
+            p, s, i = self.running()
+            try:
+                for video, n, flags, data in frames:
+                    p.wire.raw(f.video_frame(i + video, n, flags, 0, data))
+            except (OSError, ssl.SSLError):
+                pass
+            self.assertEqual(self.closed(p.wire), "bad-message", str(frames)[:60])
+            PHONE.Unpair()
+            (self.home / "phones/phone/known.json").unlink(missing_ok=True)
+        p, s, i = self.running()
+        p.wire.raw(f.video_frame(i + 1, 1, 1 | 4, 0, b"a"))     # another one's
+        p.wire.say("video.on", id=i, what="camera", width=720, height=1560, turn=0)
+        self.assertEqual(self.closed(p.wire), "bad-message")
+
+    def test_pictures_before_their_size(self):
+        p = self.phone()
+        p.pair(self.link())
+        p.wire.say("state", battery=50, charging=False, system="android", release="16", can=["screen"])
+        self.assertTrue(until(lambda: "screen" in PHONE.State()["can"]))
+        s = self.window()
+        m = p.wire.want("video.start")
+        p.wire.raw(f.video_frame(m["id"], 1, 1 | 4, 0, b"a"))
+        self.assertEqual(self.closed(p.wire), "bad-message")
+        s.close()
+
+    def test_window_hangs(self):
+        """A window that doesn't read: pictures are left out, a new one that needs no other is asked for, and the memory stays small"""
+        p, s, i = self.running()
+        p.wire.raw(f.video_frame(i, 1, 1 | 4, 0, b"a"))
+        piece = b"x" * f.LIMITS["videoChunk"]
+        for n in range(2, 300):
+            p.wire.raw(f.video_frame(i, n, 4, 0, piece))
+            time.sleep(0.009)
+        self.assertEqual(p.wire.want("video.key")["id"], i)
+        self.assertLess(int(re.search(r"VmRSS:\s+(\d+)", Path(f"/proc/{self.p.pid}/status").read_text())[1]), 120_000)
+
+
 class Off(Service):
     def test_logout(self):
         """SIGTERM: the phone hears it, and nothing half done stays"""

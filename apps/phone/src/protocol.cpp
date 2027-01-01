@@ -229,7 +229,7 @@ QByteArray hash(const QByteArray &certificateDer) { return sha(certificateDer); 
 
 QByteArray proof(const QByteArray &secret, const char *who, const QByteArray &pc, const QByteArray &phone)
 {
-    return QMessageAuthenticationCode::hash(kTag + who + pc + phone, secret, QCryptographicHash::Sha256);
+    return QMessageAuthenticationCode::hash(QByteArray(kTag + who + pc + phone), secret, QCryptographicHash::Sha256);
 }
 
 QByteArray commitment(const QByteArray &nonce, const QByteArray &pc, const QByteArray &phone) { return sha(kTag + "commit" + nonce + pc + phone); }

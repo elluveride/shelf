@@ -10,10 +10,12 @@
 #include <QStandardPaths>
 #include <QUrl>
 
+#include <unistd.h>
+
 using namespace Qt::StringLiterals;
 
 static constexpr int kAnswerMs = 20000, kAwayMs = 60000, kWaiting = 32;
-static constexpr const char *kPhone = "org.shelf.PhoneApp", *kMessages = "org.shelf.Messages", *kShell = "org.shelf.Shell", *kFinder = "org.shelf.Finder";
+static constexpr const char *kPhone = "org.shelf.PhoneApp", *kMessages = "org.shelf.Messages", *kShell = "org.shelf.Shell", *kFinder = "org.shelf.Finder", *kScreen = "org.shelf.PhoneScreen";
 
 static QString runtime(const QString &name)
 {
@@ -27,12 +29,12 @@ static QString json(const QJsonObject &o)
 
 QStringList PhoneService::features()
 {
-    return {u"notifications"_s, u"messages"_s, u"files"_s, u"clipboard"_s, u"pages"_s, u"media"_s, u"calls"_s};
+    return {u"notifications"_s, u"messages"_s, u"files"_s, u"clipboard"_s, u"pages"_s, u"media"_s, u"calls"_s, u"screen"_s};
 }
 
 PhoneService::PhoneService(QObject *parent)
     : QObject(parent), m_link(&m_identity, this),
-      m_notes(runtime(u"shelf-phone"_s), this), m_files(&m_link, &m_notes, {}, this), m_player(runtime(u"shelf-phone-art"_s), this),
+      m_notes(runtime(u"shelf-phone"_s), this), m_files(&m_link, &m_notes, {}, this), m_player(runtime(u"shelf-phone-art"_s), this), m_video(&m_link, this),
       m_settings(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + u"/shelf/phone.conf"_s, QSettings::IniFormat)
 {
     m_time.start();
@@ -46,7 +48,7 @@ PhoneService::PhoneService(QObject *parent)
     connect(&m_link, &PhoneLink::changed, this, [this] { Q_EMIT Changed(); Q_EMIT PairingChanged(); });
     connect(&m_link, &PhoneLink::heard, this, &PhoneService::heard);
     connect(&m_link, &PhoneLink::data, this, [this](quint8 kind, const QByteArray &payload) {
-        if (kind != phone::FileFrame || !m_files.data(payload))
+        if (!(kind == phone::FileFrame ? m_files.data(payload) : m_video.data(payload)))
             m_link.refuse();
     });
     connect(&m_link, &PhoneLink::arrived, this, [this] {
@@ -67,6 +69,7 @@ PhoneService::PhoneService(QObject *parent)
         m_battery = -1;
         m_ringing = false;
         m_files.left();
+        m_video.stop(u"gone"_s, false);
         m_player.clear();
         m_notes.withdraw(u"call"_s);
         m_away.start();
@@ -191,6 +194,8 @@ void PhoneService::SetFeature(const QString &feature, bool on)
         m_player.clear();
     if (feature == u"files" && !on)
         m_files.clear();
+    if (feature == u"screen" && !on && m_video.what() == u"screen")
+        m_video.stop(u"off"_s);
     if (feature == u"clipboard" && !on)
         m_clip.clear();
     sayCan();
@@ -202,6 +207,7 @@ void PhoneService::Quit()
     if (!only({kPhone}))
         return;
     m_link.stopPairing();
+    m_video.stop(u"off"_s);
     m_files.clear();
     m_link.hangUp(u"off"_s);
     m_notes.clear();
@@ -354,6 +360,24 @@ void PhoneService::Ring(bool on)
         fail(u"gone"_s);
 }
 
+QDBusUnixFileDescriptor PhoneService::StartVideo(const QString &what, const QString &side, int most)
+{
+    if (!only({kScreen}))
+        return {};
+    if (!on(what) || !can(what) || !(side.isEmpty() || (what == u"camera" && (side == u"back" || side == u"front")))) {
+        fail(m_link.connected() ? u"off"_s : u"gone"_s);
+        return {};
+    }
+    const int fd = m_video.start(++m_re, what, side, most, what == u"screen" && can(u"screen.control"_s));
+    if (fd < 0) {
+        fail(u"failed"_s);
+        return {};
+    }
+    const QDBusUnixFileDescriptor out(fd);   // keeps a copy of its own
+    close(fd);
+    return out;
+}
+
 void PhoneService::sayCan()
 {
     QJsonArray can;
@@ -436,14 +460,25 @@ void PhoneService::heard(const QString &name, const QJsonObject &f)
     } else if (name == u"ringing") {
         m_ringing = f[u"on"].toBool();
         Q_EMIT Changed();
+    } else if (name == u"video.on" || name == u"video.stop") {
+        if (!m_video.hear(name, f))
+            m_link.refuse();
+    } else if (name == u"video.offer") {
+        // somebody chose it on the phone; here it still takes a click
+        if (on(f[u"what"].toString()) && f[u"what"] == u"screen"_s)
+            m_notes.tell(u"screen"_s, tr("Show the screen of “%1”?").arg(m_identity.phoneName()), tr("It was offered on the phone."), {u"default"_s, tr("Show")}, u"screen"_s);
     } else if (f.contains(u"re")) {
-        answered(f, name);
+        if (m_video.isMine(f[u"re"].toInt()))
+            m_video.answered(f);
+        else
+            answered(f, name);
     }
 }
 
 void PhoneService::forget()
 {
     expire(true);
+    m_video.stop(u"gone"_s, false);
     m_away.stop();
     m_files.clear();
     m_player.clear();

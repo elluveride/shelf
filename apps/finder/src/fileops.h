@@ -22,6 +22,7 @@ class UndoLink;
 // Trash, empty Trash, new folder, copy/paste through the clipboard (text/uri-list), drag and drop (move on the same
 // volume, copy across volumes; Option copies, Command moves), Get Info data and folder sizes.
 class QMimeData;
+class PhoneState;
 class FileOps : public QObject
 {
     Q_OBJECT
@@ -34,6 +35,7 @@ class FileOps : public QObject
     Q_PROPERTY(int busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(bool trashFull READ trashFull NOTIFY trashChanged)
     Q_PROPERTY(bool canPaste READ canPaste NOTIFY clipboardChanged)
+    Q_PROPERTY(QString phone READ phone NOTIFY phoneChanged)   // the connected phone that takes files, "" = none
     // Edit > Undo: "Undo Move to Trash", "Undo Rename", ... ("" = nothing to undo)
     Q_PROPERTY(QString undoText READ undoText NOTIFY undoChanged)
     Q_PROPERTY(QString redoText READ redoText NOTIFY undoChanged)   // "Redo Rename"; a new command empties it
@@ -101,6 +103,10 @@ public:
     // Ask Jarvis (IDEA.md 7.3): hand the local files to the Jarvis app, attached to a new question; reading them
     // marks that conversation as holding outside content. Returns false when nothing local was selected.
     Q_INVOKABLE bool askJarvis(const QStringList &urls);
+    // Send to <phone> (docs/phone.md): the phone asks its person first; progress is in the app Phone and a notification
+    QString phone() const;
+    void setPhone(PhoneState *phone);   // only Finder itself: the service takes files from nobody else
+    Q_INVOKABLE void sendToPhone(const QStringList &urls);
     // File > Compress: one item -> "name.zip", several -> "Archive.zip" (next to them, first free name);
     // returns the archive URL. Runs on a worker thread; finished("compress", url) when written.
     Q_INVOKABLE QString compress(const QStringList &urls, const QString &dir);
@@ -161,6 +167,7 @@ Q_SIGNALS:
     void busyChanged();
     void trashChanged();
     void clipboardChanged();
+    void phoneChanged();
     void quickLookMoved(const QString &uri);      // the panel shows another item (its arrow keys)
     void quickLookVisible(bool visible);
     void failed(const QString &message);
@@ -294,6 +301,7 @@ private:
     QList<QPair<QString, QString>> giveBack(const QList<QPair<QString, QString>> &replaced, bool all);
     void leaveWhenDone();
     int m_busy = 0;
+    PhoneState *m_phone = nullptr;
     int m_tools = 0;          // of these, Archive Utility's: they go on without Finder
     bool m_quitLater = false;
 };

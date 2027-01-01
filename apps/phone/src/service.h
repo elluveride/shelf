@@ -1,5 +1,6 @@
 #pragma once
 #include <QDBusContext>
+#include <QDBusUnixFileDescriptor>
 #include <QDBusMessage>
 #include <QHash>
 #include <QJsonObject>
@@ -11,6 +12,7 @@
 #include "link.h"
 #include "mpris.h"
 #include "notes.h"
+#include "video.h"
 
 // org.shelf.Phone1 on /Phone: the phone for the apps Phone and Messages, the shell and Finder. What holds something of the phone's or makes
 // it do something is answered only to the program it is for (only()), goes to that one alone and never into a signal: signals reach
@@ -45,6 +47,8 @@ public Q_SLOTS:
     Q_SCRIPTABLE QString TakeClip();                 // the shell, after ClipArrived
     Q_SCRIPTABLE void SendPage(const QString &url, const QString &title);
     Q_SCRIPTABLE void Ring(bool on);
+    // "screen", or "camera" with the side "back" or "front"; `most` = the longest side in pixels. The socket speaks as video.h says
+    Q_SCRIPTABLE QDBusUnixFileDescriptor StartVideo(const QString &what, const QString &side, int most);
 
 Q_SIGNALS:
     Q_SCRIPTABLE void Changed();
@@ -73,6 +77,7 @@ private:
     Notes m_notes;
     Files m_files;
     PhonePlayer m_player;
+    Video m_video;
     QSettings m_settings;
     QHash<int, Waiting> m_waiting;
     QTimer m_expiry, m_away;

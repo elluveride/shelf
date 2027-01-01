@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Phone
+GenericName=Your phone
+Comment=Notifications, texts, files and calls of your phone on this computer
+Exec=shelf-phone
+TryExec=shelf-phone
+Icon=phone
+Terminal=false
+StartupNotify=true
+StartupWMClass=org.shelf.phone
+Categories=Qt;Utility;
+Keywords=android;mobile;pair;qr;ring;link;continuity;

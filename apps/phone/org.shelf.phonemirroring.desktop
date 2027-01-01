@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Phone Mirroring
+GenericName=Your phone's screen
+Comment=See and use the screen of your phone in a window
+Exec=shelf-phone --screen
+TryExec=shelf-phone
+Icon=phone-mirroring
+Terminal=false
+StartupNotify=true
+StartupWMClass=org.shelf.phonemirroring
+Categories=Qt;Utility;
+Keywords=android;mobile;screen;cast;mirror;scrcpy;
