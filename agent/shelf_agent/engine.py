@@ -24,12 +24,13 @@ import json
 import sqlite3
 import time
 import uuid
+from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from . import MODEL, claude_cli, config, fastpath, ics, localturn, ollama, pictures, screen, tools, voice
+from . import MODEL, claude_cli, config, fastpath, ics, localturn, ollama, pictures, resident_router, screen, tools, voice
 from .api import ApiError, Cancelled, MessagesClient
 from .claude_cli import ClaudeError
 from .history import HistoryStore
@@ -146,6 +147,8 @@ class Turn:
         self.cost = 0.0
         self.speaker = None
         self.speak = speak
+        self.admission = None       # only for this opt-in resident turn
+        self.adaptive_offered = frozenset()  # actual frozen schema names, not model input
         self.runner = None          # Claude account mode: the running `claude -p` (claude_cli.Runner)
         self.asking = asyncio.Lock()   # one confirmation sheet at a time: Claude Code may call several tools at once
 
@@ -284,6 +287,8 @@ class Engine:
         self.voice_detect = voice.detect      # tests swap the binary lookup
         self.bridge = claude_cli.ToolBridge()  # Claude account mode: Jarvis' tools for Claude Code (mcp_bridge.py)
         self._claude_status: claude_cli.AuthStatus | None = None
+        self._adaptive_owner = None  # one adaptive turn, no overlapping legacy backend work
+        self._legacy_room_ops = 0     # explicit legacy Make Room already in progress
         self.local_client = ollama.Client()    # a model on this computer (localturn.py)
         self.auth_mode = "apiKey"              # last resolved mode (usage() shows plan usage as included)
         self.recorder: voice.Recorder | None = None
@@ -567,6 +572,8 @@ class Engine:
     async def local_status(self) -> dict:
         """Settings > Jarvis > On this computer: ollama.look() plus what the chosen model means for Jarvis."""
         s = self.load_settings()
+        if self._adaptive_owner is not None or resident_router.mode(s) != "legacy":
+            return {"state": "error", "message": "Adaptive model selection is evaluated per Ask; this model chooser is disabled.", "models": [], "cloud": 0, "chosen": None, "model": ""}
         d = await ollama.look(s.localUrl, s.localModel)
         m, d["model"] = d.pop("chosen"), s.localModel
         if m is not None:
@@ -577,13 +584,24 @@ class Engine:
         return d
 
     async def give_local_room(self, model: str) -> dict:
+        s = self.load_settings()
+        if self._adaptive_owner is not None or resident_router.mode(s) != "legacy":
+            return {"error": "Make Room is disabled during adaptive resident-only selection."}
+        self._legacy_room_ops += 1
         try:
-            return {"model": await ollama.give_room(self.load_settings().localUrl, model)}
+            return {"model": await ollama.give_room(s.localUrl, model)}
         except ApiError as e:
             return {"error": e.user_message()}
+        finally:
+            self._legacy_room_ops -= 1
 
     async def status(self) -> dict:
         s = self.load_settings()
+        if self._adaptive_owner is not None or resident_router.mode(s) != "legacy":
+            # No legacy/cloud status probe for an invalid or active adaptive setting.
+            return {"enabled": s.enabled, "has_key": False, "model": "", "over_cap": False, "cap_usd": s.monthlyCapUsd,
+                    "spent_usd": self.ledger.spent(), "auth_mode": "local", "auth_setting": s.authMode,
+                    "ready": False, "claude": claude_cli.AuthStatus().as_dict()}
         if s.authMode == "local":       # neither the keyring nor the Claude CLI is asked
             self.auth_mode = "local"
             d = await ollama.look(s.localUrl, s.localModel)
@@ -692,8 +710,22 @@ class Engine:
             if fp is not None:
                 await self._fast_path(conv, text, *fp)
                 return
-            # 2. who pays (API key, or the Claude account through Claude Code), 3. cap (API key only), 4. Opus
-            mode, cred = await self._auth(settings)
+            routing = resident_router.mode(settings)
+            if self._adaptive_owner is not None:
+                raise resident_router.fail()
+            if routing != "legacy":
+                # Refuse before any credential lookup, provider or attached-file read.
+                settings = deepcopy(settings)
+                resident_router.config_for(settings)
+                if self._legacy_room_ops or any(other is not turn for other in self.turns.values()):
+                    raise resident_router.fail()
+                self._adaptive_owner = turn
+                self.auth_mode = "local"
+                conv.local = True
+                mode, cred = "local", ""
+            else:
+                # 2. who pays, 3. cap (API key only), 4. Opus
+                mode, cred = await self._auth(settings)
             if mode == "error":
                 self.sink.error(cid, cred)
                 return
@@ -714,13 +746,22 @@ class Engine:
                 if window is not None and settings.screenAwareness:   # off: whatever a client sent is dropped here
                     user += await self._share_window(conv, window)
             conv.add_user(user)
-            await self.mcp.sync(settings.mcpServers)
-            if mode == "local":
-                await localturn.chat(self, turn, settings)
-            elif mode == "claude":
-                await self._claude_loop(turn, cred, settings, user)
+            if routing != "legacy":
+                # All existing image blocks are considered, not just the current question.
+                vision = any(b.get("type") == "image" for m in conv.messages for b in m["content"] if isinstance(b, dict))
+                # Conservative minimum: actual history and system overhead plus response room.
+                minimum = localturn._size(conv.messages) + localturn.tokens(settings.system_prompt()) + 1024
+                turn.admission = await resident_router.choose(self, turn, settings, text,
+                    vision=vision, attached_text=bool(files or window is not None), minimum_context=minimum)
+                await localturn.chat(self, turn, settings, admission=turn.admission)
             else:
-                await self._model_loop(turn, cred, settings)
+                await self.mcp.sync(settings.mcpServers)
+                if mode == "local":
+                    await localturn.chat(self, turn, settings)
+                elif mode == "claude":
+                    await self._claude_loop(turn, cred, settings, user)
+                else:
+                    await self._model_loop(turn, cred, settings)
         except asyncio.CancelledError:
             conv.repair()
             self.sink.done(cid, json.dumps({"cancelled": True}))
@@ -739,6 +780,8 @@ class Engine:
             conv.repair()
             self.sink.error(cid, f"Jarvis hit an internal error: {e.__class__.__name__}: {e}")
         finally:
+            if self._adaptive_owner is turn:
+                self._adaptive_owner = None
             self.turns.pop(cid, None)
             conv.drop_window()
             conv.updated = time.time()
@@ -763,6 +806,9 @@ class Engine:
             conv.local = settings.authMode == "local"
             if not settings.enabled:
                 self.sink.error(cid, DISABLED_MESSAGE)
+                return
+            if self._adaptive_owner is not None or resident_router.mode(settings) != "legacy":
+                self.sink.error(cid, "Write with Jarvis is not supported in adaptive resident-only mode.")
                 return
             if not text.strip():
                 self.sink.error(cid, "Select some text first.")
@@ -891,16 +937,20 @@ class Engine:
     async def _run_tool(self, turn: Turn, block: dict) -> dict:
         cid = turn.conv.id
         name, inp, use_id = block.get("name", ""), block.get("input") or {}, block.get("id", "")
-        tool = self._tool(name)
-        settings = self.load_settings()
-        ctx = self.ctx.for_conversation(cid, settings.memory)
-
         def result(content, is_error=False):
             r = {"type": "tool_result", "tool_use_id": use_id, "content": content}
             if is_error:
                 r["is_error"] = True
             return r
 
+        if turn.admission is not None and (not isinstance(name, str)
+                or name in resident_router.BLOCKED_TOOLS or name not in turn.adaptive_offered):
+            return result("Tool is not permitted in adaptive local selection.", True)
+        if turn.admission is not None:
+            await turn.admission.check()  # current ownership/metadata required at dispatch, even if caller bypassed schemas
+        tool = self._tool(name)
+        settings = self.load_settings()
+        ctx = self.ctx.for_conversation(cid, settings.memory)
         if tool is None or (name in tools.MEMORY_TOOLS and not settings.memory):
             return result(f"unknown tool {name!r}", True)
         if not isinstance(inp, dict) or "_unparsed" in inp:
@@ -957,6 +1007,9 @@ class Engine:
             self.sink.notice(cid, "declined", f"Didn't run: {command}", "")
             return tools.Outcome("The user chose Don't Allow, so nothing ran. Don't retry or work around it; "
                                  "ask what they'd like instead.", is_error=True)
+        # Revalidate after an approval can have waited while the local state changed.
+        if turn.admission is not None:
+            await turn.admission.check()
         # The input that runs is the same object describe() rendered above.
         self.guard.grant(rid)
         out = await tool.run(ctx, inp, rid)
