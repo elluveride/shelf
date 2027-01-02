@@ -51,6 +51,13 @@ class TestAur : public QObject
         l.sort();
         return l;
     }
+    // what PackageKit was asked for, then what pacman was as root
+    QStringList log() const
+    {
+        QFile f(dir(u"root.log"_s));
+        return m_daemon->log + (f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()).split(u'\n', Qt::SkipEmptyParts) : QStringList());
+    }
+    void clearLog() { m_daemon->log.clear(); QFile::remove(dir(u"root.log"_s)); }
     QString built(const QString &base, const QString &file) const { return dir(u"cache/shelf/aur/%1/packages/%2"_s.arg(base, file)); }
 
     // The store with everything behind it
@@ -115,6 +122,13 @@ private Q_SLOTS:
         qputenv("SHELF_APPSTORE_PACMAN", QFile::encodeName(dir(u"pacman"_s)));      // the store starts it with a clean environment
         write(dir(u"pacman"_s), "#!/bin/sh\nPACFAKE='" + QFile::encodeName(dir(u"sys"_s)) + "' exec " AUR_TOOLS "/fakepacman.py \"$@\"\n");
         QFile::setPermissions(dir(u"pacman"_s), QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+        // polkit's face. $0.say: 126 = the password sheet was closed, lock = another pacman is at work, ask = the sheet stays open
+        write(dir(u"pkexec"_s), "#!/bin/sh\nsay=$(cat \"$0.say\" 2>/dev/null)\ncase $say in 126) exit 126;; lock) echo 'error: failed to init transaction (unable to lock database)'; exit 1;; ask) exec sleep 60;; esac\n"
+                                "[ \"$1 $2 $3 $4 $5\" = '--disable-internal-agent /usr/bin/pacman -U --noconfirm --noprogressbar' ] || exit 9\nshift 5; yes=; [ \"$1\" = --ask=4 ] && { yes=' replace'; shift; }; [ \"$1\" = -- ] || exit 9; shift\n"
+                                "echo \"files$yes $*\" | sed 's/ \\//,\\//g; s/^\\(files[a-z ]*\\),/\\1 /' >> '" + QFile::encodeName(dir(u"root.log"_s)) + "'\n"
+                                "PACFAKE='" + QFile::encodeName(dir(u"sys"_s)) + "' exec " AUR_TOOLS "/fakepacman.py --files \"$@\"\n");
+        QFile::setPermissions(dir(u"pkexec"_s), QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+        qputenv("SHELF_APPSTORE_PKEXEC", QFile::encodeName(dir(u"pkexec"_s)));
         qputenv("SHELF_APPSTORE_PACMAN_DB", QFile::encodeName(dir(u"sys/db"_s)));
         qputenv("SHELF_APPSTORE_MAKEPKG", AUR_TOOLS "/fakemakepkg");
         qputenv("SHELF_APPSTORE_APPLICATIONS", QFile::encodeName(dir(u"apps"_s)));
@@ -136,6 +150,7 @@ private Q_SLOTS:
         for (const auto &d : {u"sys"_s, u"cache"_s, u"data"_s, u"apps"_s, u"aur/rpc"_s, u"aur/git"_s, u"aur/work"_s})
             QDir(dir(d)).removeRecursively();
         QFile::remove(dir(u"aur/down"_s));
+        QFile::remove(dir(u"pkexec.say"_s));
         QFile::remove(dir(u"aur/requests"_s));
         write(dir(u"sys/repo"_s), "core/base-devel 1-2 | Tools to build packages\nextra/git 2.52-1 | Version control\nextra/bubblewrap 0.11-1 | Sandbox\n"
                                   "extra/cmake 4.2-1 | Build system\nextra/libthing 2.0-1 libthing.so=2-64 | A library\n");
@@ -146,7 +161,7 @@ private Q_SLOTS:
         m_daemon->act.did = [](const QString &what, const QStringList &args) {
             QVERIFY(pacman(QStringList{what == u"files" ? u"--files"_s : what == u"update" ? u"--repo"_s : u"--drop"_s} + args));
         };
-        m_daemon->log.clear();
+        clearLog();
     }
 
     // ------------------------------------------------------------ plain functions
@@ -257,19 +272,19 @@ private Q_SLOTS:
         QCOMPARE(s.store.review().value(u"repo"_s).toStringList(), QStringList{u"cmake"_s});
         QCOMPARE(s.file(u"PKGBUILD"_s).value(u"lines"_s).toStringList().constFirst(), u" # paint"_s);
         QVERIFY(!s.file(u"paint.install"_s).isEmpty());
-        QVERIFY(m_daemon->log.isEmpty() && !QFile::exists(dir(u"cache/shelf/aur/paint/work"_s)));      // nothing before the consent
+        QVERIFY(log().isEmpty() && !QFile::exists(dir(u"cache/shelf/aur/paint/work"_s)));      // nothing before the consent
         QVERIFY(s.log().isEmpty());
         s.store.answerReview(false);
         QVERIFY(s.state(u"paint"_s, Store::Get));
         QVERIFY(s.store.message().isEmpty() && s.store.review().isEmpty());
-        QVERIFY(m_daemon->log.isEmpty());
+        QVERIFY(log().isEmpty());
 
         write(dir(u"apps/paint.desktop"_s), "[Desktop Entry]\nName=Paint\n");
         s.store.activate(u"aur:paint"_s);
         QVERIFY(s.review());
         s.store.answerReview(true);
         QVERIFY2(s.state(u"paint"_s, Store::Open), qPrintable(s.store.message() + s.log()));
-        QCOMPARE(m_daemon->log, (QStringList{u"update 2 cmake;0;any;extra"_s, u"files 0 %1"_s.arg(built(u"paint"_s, u"paint-2.0-1-any.pkg.tar.gz"_s))}));
+        QCOMPARE(log(), (QStringList{u"update 2 cmake;0;any;extra"_s, u"files %1"_s.arg(built(u"paint"_s, u"paint-2.0-1-any.pkg.tar.gz"_s))}));
         QCOMPARE(installed(), (QStringList{u"base-devel"_s, u"bubblewrap"_s, u"cmake"_s, u"git"_s, u"glibc"_s, u"paint"_s}));   // not -docs, not -debug
         QVERIFY(s.store.hasLog(u"aur:paint"_s));
         QVERIFY(!QFile::exists(dir(u"cache/shelf/aur/paint/work"_s)));
@@ -306,10 +321,10 @@ private Q_SLOTS:
         QCOMPARE(s.store.review().value(u"repo"_s).toStringList(), QStringList{u"libthing"_s});
         s.store.answerReview(true);
         QVERIFY2(s.state(u"app"_s, Store::Installed), qPrintable(s.store.message() + s.log()));
-        QCOMPARE(m_daemon->log.value(0), u"update 2 libthing;0;any;extra"_s);
-        QCOMPARE(m_daemon->log.size(), 3);                                          // Arch's, what the build needs, the rest
-        QVERIFY(m_daemon->log[1].contains(u"lib-git-r1.a-1"_s) && m_daemon->log[1].contains(u"deep-1.0-1"_s) && !m_daemon->log[1].contains(u"/app-1"_s));
-        QVERIFY(m_daemon->log[2].contains(u"/app-1.0-1"_s));
+        QCOMPARE(log().value(0), u"update 2 libthing;0;any;extra"_s);
+        QCOMPARE(log().size(), 3);                                          // Arch's, what the build needs, the rest
+        QVERIFY(log()[1].contains(u"lib-git-r1.a-1"_s) && log()[1].contains(u"deep-1.0-1"_s) && !log()[1].contains(u"/app-1"_s));
+        QVERIFY(log()[2].contains(u"/app-1.0-1"_s));
         QVERIFY(!installed().contains(u"tool-extra"_s) && installed().contains(u"tool"_s));
     }
 
@@ -350,7 +365,7 @@ private Q_SLOTS:
             QVERIFY(!s.review());
             QVERIFY2(s.store.message().contains(text), qPrintable(name + s.store.message()));
         }
-        QVERIFY(m_daemon->log.isEmpty());
+        QVERIFY(log().isEmpty());
         // no package lists at all: that is what it says
         QFile::remove(dir(u"sys/repo"_s));
         Shop s;
@@ -403,13 +418,13 @@ private Q_SLOTS:
         QVERIFY2(s.state(u"paint-git"_s, Store::Installed), qPrintable(s.store.message() + s.log()));
         QTRY_COMPARE(s.store.app(u"aur:paint-git"_s).value(u"installedVersion"_s).toString(), u"r9.def-1"_s);
         QVERIFY(s.store.aurUpdateIds().isEmpty());          // the AUR's r5 is older
-        m_daemon->log.clear();
+        clearLog();
         QVERIFY(s.store.rebuild(u"aur:paint-git"_s));
         QVERIFY(s.review());
         QCOMPARE(s.file(u"PKGBUILD"_s).value(u"state"_s).toString(), u"same"_s);
         s.store.answerReview(true);
         QVERIFY(s.state(u"paint-git"_s, Store::Installed));
-        QVERIFY(m_daemon->log.isEmpty());                   // the same version came out: no password for nothing
+        QVERIFY(log().isEmpty());                   // the same version came out: no password for nothing
     }
 
     void conflictsAreAsked()
@@ -424,10 +439,10 @@ private Q_SLOTS:
         s.store.answerReview(true);
         QVERIFY2(s.question(), qPrintable(s.store.message()));
         QVERIFY(s.store.question().value(u"info"_s).toString().contains(u"paint"_s));
-        QVERIFY(m_daemon->log.isEmpty());                   // PackageKit would remove it without a word
+        QVERIFY(log().isEmpty());                   // PackageKit would remove it without a word
         s.store.answer(false);
         QVERIFY(s.state(u"paint-git"_s, Store::Get));
-        QVERIFY(installed().contains(u"paint"_s) && m_daemon->log.isEmpty());
+        QVERIFY(installed().contains(u"paint"_s) && log().isEmpty());
         QVERIFY(s.store.install(u"aur:paint-git"_s));
         QVERIFY(s.review());
         s.store.answerReview(true);
@@ -468,7 +483,7 @@ private Q_SLOTS:
         QCOMPARE(s.store.messageLog(), u"aur:broken"_s);
         QCOMPARE(s.store.state(u"aur:broken"_s), Store::Get);
         QVERIFY(QFile::exists(dir(u"cache/shelf/aur/broken/build.log"_s)));
-        QVERIFY(m_daemon->log.isEmpty());
+        QVERIFY(log().isEmpty());
         QVERIFY(!installed().contains(u"broken"_s));
     }
 
@@ -485,7 +500,7 @@ private Q_SLOTS:
         QVERIFY(s.store.question().value(u"title"_s).toString().contains(u"also updates the system"_s));
         s.store.answer(true);
         QVERIFY2(s.state(u"paint"_s, Store::Installed), qPrintable(s.store.message()));
-        QCOMPARE(m_daemon->log.value(0), u"update 2 libthing;0;any;extra"_s);
+        QCOMPARE(log().value(0), u"update 2 libthing;0;any;extra"_s);
     }
 
     void staleSystemAndLock()
@@ -500,11 +515,11 @@ private Q_SLOTS:
             s.store.answerReview(true);
             QVERIFY(s.message());
             QVERIFY(s.store.message().contains(u"shelf-update"_s));
-            QVERIFY(m_daemon->log.isEmpty());
+            QVERIFY(log().isEmpty());
         }
         m_daemon->check.updates.clear();
         QVERIFY(pacman({u"--put"_s, u"cmake"_s, u"4-1"_s}));
-        m_daemon->act.error = 26;                            // pacman is running
+        write(dir(u"pkexec.say"_s), "lock");                 // pacman is running
         Shop s;
         QVERIFY(s.get(u"paint"_s));
         QVERIFY(s.review());
@@ -512,6 +527,24 @@ private Q_SLOTS:
         QVERIFY(s.message());
         QVERIFY2(s.store.message().contains(u"Another program is installing software"_s), qPrintable(s.store.message()));
         QCOMPARE(s.store.state(u"aur:paint"_s), Store::Get);
+    }
+
+    void passwordSheetClosed()
+    {
+        publish(u"paint"_s, "{}");
+        for (const QByteArray how : {"126", "ask"}) {
+            write(dir(u"pkexec.say"_s), how);
+            Shop s;
+            QVERIFY(s.get(u"paint"_s));
+            QVERIFY(s.review());
+            s.store.answerReview(true);
+            if (how == "ask") {
+                QTRY_VERIFY(QFile::exists(dir(u"cache/shelf/aur/paint/pacman.log"_s)));
+                s.store.cancel(u"aur:paint"_s);
+            }
+            QTRY_COMPARE_WITH_TIMEOUT(s.store.state(u"aur:paint"_s), Store::Get, 15000);
+            QVERIFY(s.store.message().isEmpty() && log().isEmpty() && !installed().contains(u"paint"_s));
+        }
     }
 
     void toolsMissing()
@@ -525,7 +558,7 @@ private Q_SLOTS:
         QVERIFY(!s.store.question().value(u"info"_s).toString().contains(u"git"_s));
         s.store.answer(true);
         QVERIFY(s.review());
-        QCOMPARE(m_daemon->log, QStringList{u"update 2 base-devel;0;any;core"_s});
+        QCOMPARE(log(), QStringList{u"update 2 base-devel;0;any;core"_s});
         s.store.answerReview(false);
         QVERIFY(s.state(u"paint"_s, Store::Get));
     }

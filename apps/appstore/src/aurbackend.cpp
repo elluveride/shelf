@@ -1,4 +1,5 @@
 #include "aurbackend.h"
+#include "packagekit.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -120,6 +121,7 @@ AurBackend::AurBackend(QObject *parent)
     , m_cache(QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + u"/shelf/aur"_s)
     , m_data(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + u"/shelf/aur"_s)
     , m_pacman(qEnvironmentVariable("SHELF_APPSTORE_PACMAN", u"/usr/bin/pacman"_s))
+    , m_pkexec(qEnvironmentVariable("SHELF_APPSTORE_PKEXEC", u"/usr/bin/pkexec"_s))
     , m_db(qEnvironmentVariable("SHELF_APPSTORE_PACMAN_DB", u"/var/lib/pacman"_s))
 {
     connect(m_pk, &PackageBackend::question, this, [this](const QString &, const QVariantMap &sheet) { ask(Ask::PackageKit, sheet); });
@@ -139,6 +141,11 @@ AurBackend::~AurBackend()
         m_process->disconnect(this);
         m_process->kill();
         m_process->waitForFinished(2000);
+    }
+    if (m_root) {   // it goes on without the store; a QProcess that is deleted would wait for it
+        m_root->disconnect(this);
+        m_root->setParent(nullptr);
+        m_root->terminate();   // ends the question for the password; a pacman that is at work belongs to root and doesn't hear it
     }
 }
 
@@ -201,6 +208,9 @@ void AurBackend::cancel(const QString &id)
         if (i > 0 || !m_busy) {
             m_queue.removeAt(i);
             Q_EMIT finished(id, false, QString());
+        } else if (m_root) {
+            m_rootStop = true;        // while the password is asked for; after that it is pacman's, and its end ends the job
+            m_root->terminate();
         } else if (m_then) {
             m_pk->cancel(id);         // PackageKit decides whether it can still stop; its answer ends the job
         } else {
@@ -241,7 +251,7 @@ void AurBackend::answer(const QString &id, bool yes)
         fetchKeys(missingKeys());
         break;
     case Ask::Conflicts:
-        installFiles();
+        installFiles(true);
         break;
     default:
         break;
@@ -1002,10 +1012,52 @@ void AurBackend::conflicts()
                          {u"info"_s, tr("They can\u2019t be installed at the same time: %1.").arg(joined(gone))}, {u"action"_s, tr("Replace")}, {u"destructive"_s, true}});
 }
 
-void AurBackend::installFiles()
+// pacman itself, as root through polkit, and not PackageKit's InstallFiles: that goes by SigLevel (Arch: Required) where pacman goes by
+// LocalFileSigLevel (Arch: Optional), so it refuses every package that was built here (PackageKit 1.4.1, pk-alpm-config.c)
+void AurBackend::installFiles(bool replace)
 {
-    m_then = [this] { installed(); };
-    m_pk->installFiles(m_queue.constFirst().id, m_files);
+    QStringList args{u"--disable-internal-agent"_s, u"/usr/bin/pacman"_s, u"-U"_s, u"--noconfirm"_s, u"--noprogressbar"_s};
+    if (replace)
+        args << u"--ask=4"_s;   // "remove what conflicts?" is answered with yes; without it --noconfirm says no and nothing happens
+    args << u"--"_s << m_files;
+    auto *p = new QProcess(this);
+    m_root = p;
+    m_rootStop = false;
+    QProcessEnvironment env;
+    env.insert(u"PATH"_s, u"/usr/bin"_s);
+    env.insert(u"LC_ALL"_s, u"C.UTF-8"_s);
+    p->setProcessEnvironment(env);
+    p->setWorkingDirectory(u"/"_s);
+    p->setStandardInputFile(QProcess::nullDevice());
+    // into a file: a pipe would break under pacman's hands when the store is quit
+    const QString said = folder(m_nodes[m_order[m_at]].meta.base) + u"/pacman.log"_s;
+    QFile::remove(said);
+    p->setProcessChannelMode(QProcess::MergedChannels);
+    p->setStandardOutputFile(said);
+    const auto over = [this, p, said](int code) {
+        m_root = nullptr;
+        p->deleteLater();
+        QFile f(said);
+        const QByteArray out = f.open(QIODevice::ReadOnly) ? f.read(1 << 20) : QByteArray();
+        f.remove();
+        m_log.append(textLines(out));
+        if (code == 0)
+            return installed();
+        if (m_rootStop || code == 126)   // stopped, or the password sheet was closed
+            return end(false);
+        if (code == 127)
+            return end(false, tr("It wasn\u2019t installed: the administrator password is needed for that."));
+        if (out.contains("unable to lock database"))
+            return end(false, packagekit::errorText(26, {}));
+        if (out.contains("exists in filesystem"))
+            return end(false, tr("Files of this package are on this computer already, and no package owns them. The log says which."));
+        if (out.contains("missing required signature"))
+            return end(false, tr("pacman.conf only allows signed packages (LocalFileSigLevel), and a package built here has no signature."));
+        end(false, tr("pacman can\u2019t install the finished package. The log says why."));
+    };
+    connect(p, &QProcess::finished, this, [over](int code, QProcess::ExitStatus s) { over(s == QProcess::NormalExit ? code : -1); });
+    connect(p, &QProcess::errorOccurred, this, [over](QProcess::ProcessError e) { if (e == QProcess::FailedToStart) over(127); });
+    p->start(m_pkexec, args);
 }
 
 void AurBackend::installed()

@@ -23,12 +23,15 @@ D, SYS, AUR = H + "/pk", H + "/sys", H + "/aur"
 for d in (D, SYS, AUR):
     os.makedirs(d, exist_ok=True)
 PACMAN, FAKEAUR = HERE + "/aur/fakepacman.py", HERE + "/aur/fakeaur.py"
-os.environ.update(PKFAKE=D, PACFAKE=SYS, SHELF_APPSTORE_PACMAN=H + "/pacman", SHELF_APPSTORE_PACMAN_DB=SYS + "/db", SHELF_APPSTORE_MAKEPKG=HERE + "/aur/fakemakepkg",
+os.environ.update(PKFAKE=D, PACFAKE=SYS, SHELF_APPSTORE_PACMAN=H + "/pacman", SHELF_APPSTORE_PKEXEC=H + "/pkexec", SHELF_APPSTORE_PACMAN_DB=SYS + "/db", SHELF_APPSTORE_MAKEPKG=HERE + "/aur/fakemakepkg",
                   SHELF_APPSTORE_APPLICATIONS=H + "/apps",
                   FLATPAK_USER_DIR=H + "/flatpak-user", FLATPAK_SYSTEM_DIR=H + "/flatpak-system")     # not the owner's apps
 with open(H + "/pacman", "w") as f:       # the store starts it with a clean environment
     f.write(f"#!/bin/sh\nPACFAKE='{SYS}' exec '{PACMAN}' \"$@\"\n")
 os.chmod(H + "/pacman", 0o755)
+with open(H + "/pkexec", "w") as f:       # polkit's face: pacman as "root"
+    f.write(f"#!/bin/sh\nwhile [ \"$1\" != -- ]; do shift; done; shift\necho \"files $*\" >> '{D}/log'\nPACFAKE='{SYS}' exec '{PACMAN}' --files \"$@\"\n")
+os.chmod(H + "/pkexec", 0o755)
 os.makedirs(H + "/apps", exist_ok=True)
 open(H + "/apps/pixelbrush.desktop", "w").write("[Desktop Entry]\nName=Pixelbrush\n")
 
@@ -193,7 +196,7 @@ cap("log")
 press("Done", 1)
 cap("building")
 ui.check("installed", there("Open", 40), log())
-ui.check("both through PackageKit, as files", len(log()) == 3 and "pixelbrush-2.4.0-1-any.pkg.tar.gz" in log()[2], log())
+ui.check("both by pacman as root, as files", len(log()) == 3 and "pixelbrush-2.4.0-1-any.pkg.tar.gz" in log()[2], log())
 cap("aur-installed")
 # ---- an update shows what changed
 pixelbrush("2.5.0", " -DWITH_TELEMETRY=ON", "", Maintainer="newcomer")

@@ -126,7 +126,7 @@ private:
     void collect(int index, QStringList files);
     void install();
     void conflicts();
-    void installFiles();
+    void installFiles(bool replace = false);                 // replace: the packages that are in its way were agreed to
     void installed();
     void withPackages(const QStringList &repoPackages, std::function<void()> then);
     void end(bool ok, const QString &error = QString());
@@ -143,13 +143,15 @@ private:
     AurClient m_client;
     LogModel m_log;
     QString m_logId;
-    QString m_cache, m_data, m_pacman, m_db;
+    QString m_cache, m_data, m_pacman, m_pkexec, m_db;
 
     QList<Job> m_queue;
     bool m_busy = false;
     quint64 m_turn = 0;
     Ask m_ask = Ask::None;
     QPointer<QProcess> m_process;
+    QPointer<QProcess> m_root;                               // pacman as root: it is never cut off
+    bool m_rootStop = false;
     QByteArray m_rest;
     std::function<void()> m_then;                            // after the running PackageKit step
 
