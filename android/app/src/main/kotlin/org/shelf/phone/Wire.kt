@@ -1,6 +1,8 @@
 package org.shelf.phone
 
 import android.net.Network
+import android.system.ErrnoException
+import android.system.OsConstants
 import org.shelf.phone.protocol.Bad
 import org.shelf.phone.protocol.Frame
 import org.shelf.phone.protocol.Message
@@ -8,13 +10,14 @@ import org.shelf.phone.protocol.Schema
 import org.shelf.phone.protocol.Side
 import java.io.DataInputStream
 import java.io.EOFException
+import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
 import javax.net.ssl.SSLSocket
 
 /** One TLS connection to a PC, and frames on it. Reading and writing may happen on two threads. */
 class Wire(network: Network?, address: String, port: Int, pin: ByteArray?) {
-    private val raw: Socket = if (network == null || address == "127.0.0.1") Socket() else network.socketFactory.createSocket()
+    private val raw: Socket = reach(if (address == "127.0.0.1") null else network, address, port)
     private val socket: SSLSocket
     private val from: DataInputStream
     var pc: ByteArray = ByteArray(0)
@@ -23,7 +26,6 @@ class Wire(network: Network?, address: String, port: Int, pin: ByteArray?) {
 
     init {
         try {
-            raw.connect(InetSocketAddress(address, port), 4000)
             raw.tcpNoDelay = true
             raw.keepAlive = true
             raw.soTimeout = Schema.limit("seconds") * 1000
@@ -65,6 +67,26 @@ class Wire(network: Network?, address: String, port: Int, pin: ByteArray?) {
 
     fun close() { runCatching { raw.close() } }
     val closed get() = raw.isClosed
+}
+
+/** A VPN on this phone is in the way: it lets nobody around it, and the PC isn't reached through it either */
+class Vpn : IOException("vpn")
+
+/** Straight over the Wi-Fi. A VPN may forbid that (EPERM); then the way every other app goes, which leads home when the VPN allows local devices.
+ *  Nothing is trusted because of the way it came: the PC's certificate is checked, or the digits are compared. */
+private fun reach(network: Network?, address: String, port: Int): Socket {
+    fun open(make: () -> Socket): Socket {
+        val s = make()
+        try { s.connect(InetSocketAddress(address, port), 4000) } catch (e: Exception) { runCatching { s.close() }; throw e }
+        return s
+    }
+    if (network == null) return open { Socket() }
+    try {
+        return open { network.socketFactory.createSocket() }
+    } catch (e: IOException) {
+        if (generateSequence<Throwable>(e) { it.cause }.take(8).none { (it as? ErrnoException)?.errno == OsConstants.EPERM || it.message?.contains("EPERM") == true }) throw e
+    }
+    return try { open { Socket() } } catch (_: IOException) { throw Vpn() }
 }
 
 /** The PC said goodbye, and why */

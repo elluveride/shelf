@@ -167,6 +167,9 @@ With a cable, on a Galaxy S23. Written from the documentation and not tried on a
 7. **Turn on what is wanted** under Features. Each switch says why it needs a permission. If Android greys out notification or accessibility access ("Restricted setting"):
    Settings > Apps > Shelf > ⋮ > Allow restricted settings, then again.
 8. **Battery:** Settings > Battery > Background usage limits > Never sleeping apps: add Shelf.
+   **VPN on the phone:** most forbid apps to go around them (EPERM). Shelf then takes the way through the VPN, which leads to the PC when the VPN
+   allows local devices, and otherwise says that the VPN is the reason: allow the local network there, or leave Shelf out (split tunneling).
+   Tried in the emulator with a VPN of each kind (`tools/dev/android-vpn.py`), not with a real provider's app.
 
 Updates go the same way with `-r`; the pairing stays. **A debug build that is already on the phone can't be updated by this one**, because it is signed with another key: unpair, remove it
 (`adb -d uninstall org.shelf.phone`), install the release, pair again. To build: `android/release.sh OUT.apk` with JDK 17 and `ANDROID_HOME`. The release isn't debuggable and is made small by R8 (4 MB instead of 32).
