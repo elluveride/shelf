@@ -111,7 +111,7 @@ class Line(private val hub: Hub) {
                 hub.trouble = e.why
                 if (e.why == "not-paired") { hub.forget(tell = false); return null }
             } catch (e: Exception) {
-                hub.trouble = if (e is java.net.SocketTimeoutException) "silent" else ""
+                hub.trouble = when (e) { is java.net.SocketTimeoutException -> "silent"; is Vpn -> "vpn"; else -> "" }
             }
         }
         return null

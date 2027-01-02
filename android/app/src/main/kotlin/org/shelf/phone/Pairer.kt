@@ -18,6 +18,8 @@ import kotlin.concurrent.thread
 /** Its packets come to nothing: another network, or a firewall that drops them without a word. The PC's pairing page has the command. */
 const val SILENT = "The computer doesn't answer. Are both in the same Wi-Fi? If so, its firewall may be blocking this phone: the page with the code on the PC says what to do."
 
+const val VPN = "A VPN on this phone keeps Shelf away from the PC. In the VPN app, allow local network devices, or leave Shelf out of the VPN (split tunneling)."
+
 /** Pairing as in docs/phone.md: with the QR code, or by comparing six digits */
 class Pairer(private val hub: Hub) {
     enum class Step { Idle, Looking, Compare, Waiting, Done, Failed }
@@ -58,6 +60,7 @@ class Pairer(private val hub: Hub) {
                     e is Bad && e.message == "link" -> "This isn't a code from Shelf."
                     e is Bad -> "The PC didn't answer as expected. Nothing was paired."
                     e is SocketTimeoutException -> SILENT
+                    e is Vpn -> VPN
                     else -> "The PC can't be reached. Are both in the same network?"
                 }
                 step = Step.Failed

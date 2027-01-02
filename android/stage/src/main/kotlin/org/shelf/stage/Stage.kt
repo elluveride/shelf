@@ -24,7 +24,9 @@ import android.graphics.Paint
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
+import android.net.IpPrefix
 import android.net.Uri
+import android.net.VpnService
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.os.PersistableBundle
@@ -34,6 +36,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.widget.EditText
 import java.io.File
+import java.net.InetAddress
 import java.util.Random
 
 /** A made-up messenger and player, so that the tests have something to read, answer and control. Started with: am start -n org.shelf.stage/.Stage --es do chat */
@@ -63,6 +66,7 @@ class Stage : Activity() {
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
             }
             "test" -> setContentView(Pattern(this))
+            "vpn" -> { VpnService.prepare(this); startService(Intent(this, Tunnel::class.java).putExtra("kind", i.getStringExtra("text"))) }
             "type" -> setContentView(EditText(this).apply { contentDescription = "Field"; setPadding(60, 400, 60, 60); requestFocus() })
         }
     }
@@ -129,6 +133,24 @@ class Shelf : ContentProvider() {
     override fun insert(u: Uri, v: ContentValues?) = null
     override fun delete(u: Uri, s: String?, a: Array<String>?) = 0
     override fun update(u: Uri, v: ContentValues?, s: String?, a: Array<String>?) = 0
+}
+
+/** A VPN that leads nowhere. "all": everything goes through it and nobody around it; "lan": the same, but for the home network; "open": apps may go around it */
+class Tunnel : VpnService() {
+    private var line: ParcelFileDescriptor? = null
+    override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
+        line?.close()
+        line = null
+        val kind = i?.getStringExtra("kind") ?: "off"
+        if (kind == "off") { stopSelf(); return START_NOT_STICKY }
+        val b = Builder().setSession(kind).addAddress("172.31.0.2", 32).addRoute("0.0.0.0", 0)
+        if (kind == "lan") b.excludeRoute(IpPrefix(InetAddress.getByName("10.0.2.0"), 24))
+        if (kind == "open") b.allowBypass()
+        line = b.establish()
+        Log.i("Stage", "vpn $kind ${line != null}")
+        return START_NOT_STICKY
+    }
+    override fun onDestroy() { line?.close() }
 }
 
 /** Something with sharp edges, to look at through glass and through the video */
